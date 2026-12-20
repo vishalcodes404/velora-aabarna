@@ -1023,7 +1023,7 @@ export default function AdminPage() {
                   <img
                     src={newHeroImg}
                     alt="Hero slide preview"
-                    className="h-14 w-20 shrink-0 border border-[#DFD6C5] bg-[#04211c] object-contain"
+                    className="h-14 w-20 shrink-0 border border-[#DFD6C5] bg-[#04211c] object-cover"
                   />
                   <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
                     Upload Hero Image
@@ -1061,7 +1061,7 @@ export default function AdminPage() {
                     <img
                       src={slide.desktopSrc}
                       alt={slide.alt}
-                      className="h-16 w-24 shrink-0 border border-[#DFD6C5] bg-[#04211c] object-contain"
+                      className="h-16 w-24 shrink-0 border border-[#DFD6C5] bg-[#04211c] object-cover"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-[#073D35]">

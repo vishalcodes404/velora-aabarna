@@ -43,34 +43,22 @@ export default function HomePage() {
           className="flex h-full w-full transition-transform duration-700 ease-out"
           style={{ transform: `translateX(-${safeHeroIndex * 100}%)` }}
         >
-          {heroSlides.map((slide, idx) => {
-            const isWideLandscape = slide.desktopSrc.includes("hero-campaign");
-            return (
-              <div key={slide.id} className="relative h-full w-full shrink-0 overflow-hidden bg-[#04211c]">
-                {/* Ambient blurred backdrop so uncropped full images blend seamlessly */}
-                <img
-                  src={slide.desktopSrc}
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl"
-                />
-                <img
-                  src={slide.desktopSrc}
-                  alt={slide.alt}
-                  loading={idx === 0 ? "eager" : "lazy"}
-                  className={`relative z-0 hidden h-full w-full md:block ${
-                    isWideLandscape ? "object-cover object-center" : "object-contain object-center"
-                  }`}
-                />
-                <img
-                  src={slide.mobileSrc || slide.desktopSrc}
-                  alt={slide.alt}
-                  loading={idx === 0 ? "eager" : "lazy"}
-                  className="relative z-0 block h-full w-full object-contain object-center md:hidden"
-                />
-              </div>
-            );
-          })}
+          {heroSlides.map((slide, idx) => (
+            <div key={slide.id} className="relative h-full w-full shrink-0 overflow-hidden bg-[#04211c]">
+              <img
+                src={slide.desktopSrc}
+                alt={slide.alt}
+                loading={idx === 0 ? "eager" : "lazy"}
+                className="hidden h-full w-full object-cover object-center md:block"
+              />
+              <img
+                src={slide.mobileSrc || slide.desktopSrc}
+                alt={slide.alt}
+                loading={idx === 0 ? "eager" : "lazy"}
+                className="block h-full w-full object-cover object-center md:hidden"
+              />
+            </div>
+          ))}
         </div>
 
         {/* Bottom-Left Logo + Brand Name + Explore Button Below */}
