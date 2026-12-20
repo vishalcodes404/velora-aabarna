@@ -19,12 +19,25 @@ const PARTICLES = [
   { left: "52%", top: "86%", size: 2.5, delay: "1.0s", duration: "4.7s" },
 ];
 
+function preloadImage(src: string): Promise<void> {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      if (typeof img.decode === "function") {
+        img.decode().then(resolve).catch(resolve);
+      } else {
+        resolve();
+      }
+    };
+    img.onerror = () => resolve();
+    img.src = src;
+  });
+}
+
 export default function CinematicIntro() {
   const [visible, setVisible] = useState(false);
   const [exiting, setExiting] = useState(false);
 
-  // Check session storage on mount; do not mark seen until the timer effect runs
-  // so React StrictMode double-mounting never cancels the exit timer.
   useEffect(() => {
     try {
       const seen = window.sessionStorage.getItem(SESSION_KEY);
@@ -42,7 +55,7 @@ export default function CinematicIntro() {
     }
   }, []);
 
-  // Always schedule the 5-second transition whenever visible is true
+  // Hold the intro for at least 4.5s AND until the full page + key images finish loading
   useEffect(() => {
     if (!visible) return;
 
@@ -52,17 +65,64 @@ export default function CinematicIntro() {
       // Ignore storage errors
     }
 
-    const exitTimer = window.setTimeout(() => {
-      setExiting(true);
-    }, 4300);
+    let cancelled = false;
+    let minTimeDone = false;
+    let assetsDone = false;
+    let hasExited = false;
 
-    const unmountTimer = window.setTimeout(() => {
-      setVisible(false);
-    }, 5000);
+    const triggerExit = () => {
+      if (cancelled || hasExited) return;
+      if (!minTimeDone || !assetsDone) return;
+      hasExited = true;
+      setExiting(true);
+      window.setTimeout(() => {
+        if (!cancelled) setVisible(false);
+      }, 700);
+    };
+
+    // 1. Minimum 4.5s cinematic reveal
+    const minTimer = window.setTimeout(() => {
+      minTimeDone = true;
+      triggerExit();
+    }, 4500);
+
+    // 2. Safety cap (12s max) so intro never blocks indefinitely on failed network
+    const maxTimer = window.setTimeout(() => {
+      minTimeDone = true;
+      assetsDone = true;
+      triggerExit();
+    }, 12000);
+
+    // 3. Wait for full document load + all visible <img> elements + critical hero/logo images
+    const waitForPageLoad = async () => {
+      if (document.readyState !== "complete") {
+        await new Promise<void>((resolve) => {
+          window.addEventListener("load", () => resolve(), { once: true });
+        });
+      }
+
+      const criticalSrcs = [
+        "/images/velora-logo.jpg",
+        "/images/hero-campaign.jpg",
+        "/images/collection-bridal.jpg",
+      ];
+      const domImgs = Array.from(document.querySelectorAll("img"))
+        .map((el) => el.getAttribute("src"))
+        .filter((s): s is string => Boolean(s));
+
+      const uniqueSrcs = Array.from(new Set([...criticalSrcs, ...domImgs])).slice(0, 12);
+      await Promise.all(uniqueSrcs.map(preloadImage));
+
+      assetsDone = true;
+      triggerExit();
+    };
+
+    waitForPageLoad();
 
     return () => {
-      window.clearTimeout(exitTimer);
-      window.clearTimeout(unmountTimer);
+      cancelled = true;
+      window.clearTimeout(minTimer);
+      window.clearTimeout(maxTimer);
     };
   }, [visible]);
 
@@ -121,6 +181,8 @@ export default function CinematicIntro() {
           <img
             src="/images/velora-logo.jpg"
             alt="Velora Aabarna original emblem"
+            loading="eager"
+            decoding="sync"
             className="h-full w-full object-cover"
             onError={() => {
               setExiting(true);

@@ -48,13 +48,15 @@ export default function HomePage() {
               <img
                 src={slide.desktopSrc}
                 alt={slide.alt}
-                loading={idx === 0 ? "eager" : "lazy"}
+                loading="eager"
+                decoding="sync"
                 className="hidden h-full w-full object-cover object-center md:block"
               />
               <img
                 src={slide.mobileSrc || slide.desktopSrc}
                 alt={slide.alt}
-                loading={idx === 0 ? "eager" : "lazy"}
+                loading="eager"
+                decoding="sync"
                 className="block h-full w-full object-cover object-center md:hidden"
               />
             </div>
