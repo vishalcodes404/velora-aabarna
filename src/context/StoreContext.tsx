@@ -133,8 +133,8 @@ interface StoreContextValue {
   addCustomerAddress: (address: Omit<Address, "id">) => void;
   removeCustomerAddress: (addressId: string) => void;
 
-  // Admin auth (Demo only)
-  loginAdmin: (email: string, password: string) => boolean;
+  // Admin auth (verified via Supabase Auth + public.profiles.role = 'admin')
+  loginAdmin: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   logoutAdmin: () => void;
 
   // Admin CRUD
@@ -216,33 +216,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCurrentCustomerId(readLS(STORAGE_KEYS.currentCustomerId, null));
     setOrders(readLS(STORAGE_KEYS.orders, INITIAL_ORDERS));
     setContactSubmissions(readLS(STORAGE_KEYS.contacts, []));
-    setIsAdminAuthenticated(readLS(STORAGE_KEYS.adminAuth, false));
     setIsHydrated(true);
   }, []);
 
-  // Sync Supabase Auth session (handles Email/Password & Google OAuth redirect)
+  // Sync Supabase Auth session & real profile role (Email/Password & Google OAuth)
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
-    const syncUser = (user: {
+    const syncUser = async (user: {
       id: string;
       email?: string;
       user_metadata?: Record<string, unknown>;
       created_at?: string;
     } | null) => {
-      if (!user) return;
-      const email = (user.email || "").toLowerCase();
-      const fullName =
+      if (!user) {
+        setIsAdminAuthenticated(false);
+        return;
+      }
+
+      const fallbackEmail = (user.email || "").toLowerCase();
+      const fallbackName =
         (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name) ||
         (typeof user.user_metadata?.name === "string" && user.user_metadata.name) ||
-        email.split("@")[0] ||
+        fallbackEmail.split("@")[0] ||
         "Velora Member";
-      const phone =
+      const fallbackPhone =
         typeof user.user_metadata?.phone === "string" ? user.user_metadata.phone : "";
 
+      // Query authoritative profile & role from public.profiles (RLS protected)
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name, email, phone, role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      const fullName = profile?.full_name || fallbackName;
+      const email = (profile?.email || fallbackEmail).toLowerCase();
+      const phone = profile?.phone || fallbackPhone;
+      const isAdmin = profile?.role === "admin";
+
+      setIsAdminAuthenticated(isAdmin);
+
       setCustomers((prev) => {
-        if (prev.some((c) => c.id === user.id)) return prev;
+        const exists = prev.some((c) => c.id === user.id);
+        if (exists) {
+          return prev.map((c) =>
+            c.id === user.id ? { ...c, fullName, email, phone: phone || c.phone } : c
+          );
+        }
         return [
           ...prev,
           {
@@ -257,19 +279,84 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ];
       });
       setCurrentCustomerId(user.id);
+
+      // Load real customer orders from Supabase (RLS enforces own orders or admin all)
+      const { data: dbOrders } = await supabase
+        .from("orders")
+        .select("*, order_items(*)")
+        .order("created_at", { ascending: false });
+
+      if (dbOrders && dbOrders.length > 0) {
+        const mappedOrders: Order[] = dbOrders.map((row: Record<string, unknown>) => ({
+          id: String(row.id),
+          customerId: row.user_id ? String(row.user_id) : undefined,
+          customer: {
+            fullName: String(row.customer_name || ""),
+            email: String(row.customer_email || ""),
+            phone: String(row.customer_phone || ""),
+            addressLine1: String(row.address_line1 || ""),
+            street: String(row.street || ""),
+            city: String(row.city || ""),
+            state: String(row.state || ""),
+            pinCode: String(row.pin_code || ""),
+          },
+          items: Array.isArray(row.order_items)
+            ? row.order_items.map((oi: Record<string, unknown>) => ({
+                productId: String(oi.product_id || ""),
+                name: String(oi.name || ""),
+                image: String(oi.image_url || "/images/prod-necklace-1.jpg"),
+                variant: String(oi.variant || "Standard"),
+                price: Number(oi.price || 0),
+                quantity: Number(oi.quantity || 1),
+              }))
+            : [],
+          subtotal: Number(row.subtotal || 0),
+          deliveryCharge: Number(row.delivery_charge || 0),
+          total: Number(row.total || 0),
+          paymentMethod: String(row.payment_method || "UPI") as PaymentMethod,
+          status: String(row.status || "Pending") as OrderStatus,
+          createdAt: String(row.created_at || new Date().toISOString()),
+          notes: row.notes ? String(row.notes) : undefined,
+        }));
+        setOrders(mappedOrders);
+      }
+
+      // If verified admin, load real contact enquiries protected by RLS
+      if (isAdmin) {
+        const { data: dbEnquiries } = await supabase
+          .from("contact_enquiries")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (dbEnquiries) {
+          setContactSubmissions(
+            dbEnquiries.map((e: Record<string, unknown>) => ({
+              id: String(e.id),
+              name: String(e.name || ""),
+              email: String(e.email || ""),
+              phone: String(e.phone || ""),
+              message: String(e.message || ""),
+              createdAt: String(e.created_at || new Date().toISOString()),
+            }))
+          );
+        }
+      }
     };
 
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
-        syncUser(data.session.user);
+        void syncUser(data.session.user);
+      } else {
+        setIsAdminAuthenticated(false);
       }
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN" && session?.user) {
-        syncUser(session.user);
+        void syncUser(session.user);
       } else if (event === "SIGNED_OUT") {
         setCurrentCustomerId(null);
+        setIsAdminAuthenticated(false);
       }
     });
 
@@ -329,10 +416,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     writeLS(STORAGE_KEYS.contacts, contactSubmissions);
   }, [contactSubmissions, isHydrated]);
 
+  // Never persist admin auth flag to LocalStorage — verified strictly via Supabase Auth + RLS role
   useEffect(() => {
     if (!isHydrated) return;
-    writeLS(STORAGE_KEYS.adminAuth, isAdminAuthenticated);
-  }, [isAdminAuthenticated, isHydrated]);
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(STORAGE_KEYS.adminAuth);
+    }
+  }, [isHydrated]);
 
   const showToast = useCallback((message: string, type: ToastMessage["type"] = "success") => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -583,6 +673,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateOrderStatus = useCallback(
     (orderId: string, status: OrderStatus) => {
       setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        void supabase
+          .from("orders")
+          .update({ status, updated_at: new Date().toISOString() })
+          .eq("id", orderId)
+          .then(({ error }) => {
+            if (error) {
+              showToast(`Database sync failed: ${error.message}`, "error");
+            }
+          });
+      }
       showToast(`Order ${orderId} updated to ${status}.`);
     },
     [showToast]
@@ -763,23 +865,50 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [currentCustomerId, showToast]
   );
 
-  // Admin auth
+  // Admin auth verified strictly via Supabase Auth + public.profiles.role = 'admin'
   const loginAdmin = useCallback(
-    (email: string, password: string) => {
-      if (
-        email.trim().toLowerCase() === "veloraofficial@admin.in" &&
-        password === "Velora@112233"
-      ) {
-        setIsAdminAuthenticated(true);
-        showToast("Signed in to Velora Aabarna Admin.");
-        return true;
+    async (email: string, password: string): Promise<{ ok: boolean; error?: string }> => {
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        return { ok: false, error: "Supabase is not configured." };
       }
-      return false;
+
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+
+      if (authError || !authData.user) {
+        return { ok: false, error: authError?.message || "Invalid email or password." };
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", authData.user.id)
+        .maybeSingle();
+
+      if (profileError || profile?.role !== "admin") {
+        await supabase.auth.signOut();
+        setIsAdminAuthenticated(false);
+        return {
+          ok: false,
+          error: "Access denied: this account does not have administrator privileges.",
+        };
+      }
+
+      setIsAdminAuthenticated(true);
+      showToast("Signed in to Velora Aabarna Admin.");
+      return { ok: true };
     },
     [showToast]
   );
 
   const logoutAdmin = useCallback(() => {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      void supabase.auth.signOut();
+    }
     setIsAdminAuthenticated(false);
     showToast("Signed out of Admin Dashboard.", "info");
   }, [showToast]);
@@ -982,6 +1111,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deleteContactSubmission = useCallback(
     (id: string) => {
       setContactSubmissions((prev) => prev.filter((c) => c.id !== id));
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        void supabase
+          .from("contact_enquiries")
+          .delete()
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) {
+              showToast(`Could not delete from database: ${error.message}`, "error");
+            }
+          });
+      }
       showToast("Enquiry removed.", "info");
     },
     [showToast]

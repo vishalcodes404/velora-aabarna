@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { formatDate, formatINR } from "@/lib/format";
+import { uploadMediaToSupabase } from "@/lib/supabaseStorage";
 import type { OrderStatus, Product } from "@/types/store";
 
 type AdminTab =
@@ -88,6 +89,7 @@ export default function AdminPage() {
     moveHeroSlide,
     deleteContactSubmission,
     updateOrderStatus,
+    showToast,
     resetDemoData,
   } = useStore();
 
@@ -95,6 +97,7 @@ export default function AdminPage() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
 
   // Dashboard UI State
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
@@ -136,17 +139,27 @@ export default function AdminPage() {
   const [newHeroImg, setNewHeroImg] = useState("/images/hero-campaign.jpg");
   const [newHeroAlt, setNewHeroAlt] = useState("");
 
-  const readFileAsDataUrl = (
+  const readFileAsDataUrl = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    onLoad: (dataUrl: string) => void
+    onLoad: (url: string) => void,
+    folder: "products" | "categories" | "collections" | "hero" = "categories"
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const result = await uploadMediaToSupabase(file, folder);
+    if (result.usedStorage && result.url) {
+      onLoad(result.url);
+      showToast("Image uploaded to Supabase Storage.");
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") onLoad(reader.result);
     };
     reader.readAsDataURL(file);
+    if (result.error) {
+      showToast(`Storage fallback used: ${result.error}`, "info");
+    }
   };
 
   const demoRevenue = useMemo(
@@ -224,14 +237,23 @@ export default function AdminPage() {
     setProductModalOpen(true);
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const result = await uploadMediaToSupabase(file, "products");
+    if (result.usedStorage && result.url) {
+      setPImage(result.url);
+      showToast("Product image uploaded to Supabase Storage.");
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") setPImage(reader.result);
     };
     reader.readAsDataURL(file);
+    if (result.error) {
+      showToast(`Storage fallback used: ${result.error}`, "info");
+    }
   };
 
   const handleSaveProduct = (e: React.FormEvent) => {
@@ -300,12 +322,17 @@ export default function AdminPage() {
     setNewCatDesc("");
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError("");
-    const ok = loginAdmin(loginEmail, loginPassword);
-    if (!ok) {
-      setLoginError("Invalid admin email or password.");
+    setLoginLoading(true);
+    try {
+      const res = await loginAdmin(loginEmail, loginPassword);
+      if (!res.ok) {
+        setLoginError(res.error || "Invalid admin email or password.");
+      }
+    } finally {
+      setLoginLoading(false);
     }
   };
 
@@ -354,9 +381,10 @@ export default function AdminPage() {
             {loginError && <p className="text-xs text-red-700">{loginError}</p>}
             <button
               type="submit"
-              className="w-full bg-[#073D35] py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] hover:bg-[#102A25]"
+              disabled={loginLoading}
+              className="w-full bg-[#073D35] py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] hover:bg-[#102A25] disabled:opacity-60"
             >
-              Sign In
+              {loginLoading ? "Verifying..." : "Sign In"}
             </button>
           </form>
 
@@ -788,7 +816,7 @@ export default function AdminPage() {
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={(e) => readFileAsDataUrl(e, setNewCatImg)}
+                      onChange={(e) => void readFileAsDataUrl(e, setNewCatImg, "categories")}
                       className="hidden"
                     />
                   </label>
@@ -919,7 +947,7 @@ export default function AdminPage() {
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={(e) => readFileAsDataUrl(e, setNewColImg)}
+                      onChange={(e) => void readFileAsDataUrl(e, setNewColImg, "collections")}
                       className="hidden"
                     />
                   </label>
@@ -1024,7 +1052,7 @@ export default function AdminPage() {
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={(e) => readFileAsDataUrl(e, setNewHeroImg)}
+                      onChange={(e) => void readFileAsDataUrl(e, setNewHeroImg, "hero")}
                       className="hidden"
                     />
                   </label>
