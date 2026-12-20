@@ -1,0 +1,729 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  INITIAL_CATEGORIES,
+  INITIAL_CUSTOMERS,
+  INITIAL_ORDERS,
+  INITIAL_PRODUCTS,
+} from "@/data/mockData";
+import type {
+  Address,
+  CartItem,
+  Category,
+  ContactSubmission,
+  CustomerAccount,
+  Order,
+  OrderCustomerInfo,
+  OrderStatus,
+  PaymentMethod,
+  Product,
+} from "@/types/store";
+import { calculateDelivery, generateOrderId, slugify } from "@/lib/format";
+
+const STORAGE_KEYS = {
+  products: "va_demo_products_v1",
+  categories: "va_demo_categories_v1",
+  cart: "va_demo_cart_v1",
+  wishlist: "va_demo_wishlist_v1",
+  customers: "va_demo_customers_v1",
+  currentCustomerId: "va_demo_current_customer_v1",
+  orders: "va_demo_orders_v1",
+  adminAuth: "va_demo_admin_auth_v1",
+  contacts: "va_demo_contacts_v1",
+};
+
+export interface ToastMessage {
+  id: string;
+  message: string;
+  type: "success" | "info" | "error";
+}
+
+interface StoreContextValue {
+  isHydrated: boolean;
+  products: Product[];
+  categories: Category[];
+  cart: CartItem[];
+  wishlist: string[];
+  customers: CustomerAccount[];
+  currentCustomer: CustomerAccount | null;
+  orders: Order[];
+  contactSubmissions: ContactSubmission[];
+  isAdminAuthenticated: boolean;
+  isCartOpen: boolean;
+  quickViewProduct: Product | null;
+  toasts: ToastMessage[];
+  isProductLoading: boolean;
+
+  // UI controls
+  setCartOpen: (open: boolean) => void;
+  setQuickViewProduct: (product: Product | null) => void;
+  navigateToProduct: (productId: string) => void;
+  showToast: (message: string, type?: ToastMessage["type"]) => void;
+  dismissToast: (id: string) => void;
+
+  // Cart actions
+  addToCart: (productId: string, variant?: string, quantity?: number, openDrawer?: boolean) => void;
+  removeFromCart: (productId: string, variant: string) => void;
+  updateCartQuantity: (productId: string, variant: string, quantity: number) => void;
+  clearCart: () => void;
+  cartCount: number;
+  cartSubtotal: number;
+  cartDelivery: number;
+  cartTotal: number;
+
+  // Wishlist actions
+  toggleWishlist: (productId: string) => void;
+  isInWishlist: (productId: string) => boolean;
+  moveWishlistToCart: (productId: string) => void;
+
+  // Checkout / Orders
+  placeDemoOrder: (
+    customerInfo: OrderCustomerInfo,
+    paymentMethod: PaymentMethod,
+    notes?: string
+  ) => { ok: boolean; order?: Order; error?: string };
+  updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+
+  // Customer auth (Demo only)
+  registerCustomer: (data: {
+    fullName: string;
+    email: string;
+    phone: string;
+    password: string;
+  }) => { ok: boolean; error?: string };
+  loginCustomer: (email: string, password: string) => { ok: boolean; error?: string };
+  loginWithGoogle: (email?: string, name?: string) => void;
+  logoutCustomer: () => void;
+  addCustomerAddress: (address: Omit<Address, "id">) => void;
+  removeCustomerAddress: (addressId: string) => void;
+
+  // Admin auth (Demo only)
+  loginAdmin: (email: string, password: string) => boolean;
+  logoutAdmin: () => void;
+
+  // Admin CRUD
+  addProduct: (product: Omit<Product, "id" | "slug" | "createdAt">) => void;
+  updateProduct: (id: string, updates: Partial<Product>) => void;
+  deleteProduct: (id: string) => void;
+  toggleProductPublished: (id: string) => void;
+
+  addCategory: (category: Omit<Category, "id" | "slug">) => void;
+  updateCategory: (id: string, updates: Partial<Category>) => void;
+  deleteCategory: (id: string) => void;
+
+  // Contact form (Demo only)
+  submitContactForm: (data: { name: string; email: string; phone: string; message: string }) => void;
+
+  // Reset
+  resetDemoData: () => void;
+}
+
+const StoreContext = createContext<StoreContextValue | undefined>(undefined);
+
+function readLS<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLS<T>(key: string, value: T): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors in demo mode
+  }
+}
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [wishlist, setWishlist] = useState<string[]>([]);
+  const [customers, setCustomers] = useState<CustomerAccount[]>(INITIAL_CUSTOMERS);
+  const [currentCustomerId, setCurrentCustomerId] = useState<string | null>(null);
+  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+  const [contactSubmissions, setContactSubmissions] = useState<ContactSubmission[]>([]);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [isCartOpen, setCartOpen] = useState(false);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [isProductLoading, setIsProductLoading] = useState(false);
+
+  // Initial hydration from LocalStorage
+  useEffect(() => {
+    setProducts(readLS(STORAGE_KEYS.products, INITIAL_PRODUCTS));
+    setCategories(readLS(STORAGE_KEYS.categories, INITIAL_CATEGORIES));
+    setCart(readLS(STORAGE_KEYS.cart, []));
+    setWishlist(readLS(STORAGE_KEYS.wishlist, []));
+    setCustomers(readLS(STORAGE_KEYS.customers, INITIAL_CUSTOMERS));
+    setCurrentCustomerId(readLS(STORAGE_KEYS.currentCustomerId, null));
+    setOrders(readLS(STORAGE_KEYS.orders, INITIAL_ORDERS));
+    setContactSubmissions(readLS(STORAGE_KEYS.contacts, []));
+    setIsAdminAuthenticated(readLS(STORAGE_KEYS.adminAuth, false));
+    setIsHydrated(true);
+  }, []);
+
+  // Sync changes to LocalStorage after hydration
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.products, products);
+  }, [products, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.categories, categories);
+  }, [categories, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.cart, cart);
+  }, [cart, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.wishlist, wishlist);
+  }, [wishlist, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.customers, customers);
+  }, [customers, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.currentCustomerId, currentCustomerId);
+  }, [currentCustomerId, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.orders, orders);
+  }, [orders, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.contacts, contactSubmissions);
+  }, [contactSubmissions, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.adminAuth, isAdminAuthenticated);
+  }, [isAdminAuthenticated, isHydrated]);
+
+  const showToast = useCallback((message: string, type: ToastMessage["type"] = "success") => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const navigateToProduct = useCallback(
+    (productId: string) => {
+      setIsProductLoading(true);
+      window.setTimeout(() => {
+        router.push(`/products/${productId}`);
+        window.setTimeout(() => {
+          setIsProductLoading(false);
+        }, 250);
+      }, 1500);
+    },
+    [router]
+  );
+
+  const currentCustomer = useMemo(
+    () => customers.find((c) => c.id === currentCustomerId) || null,
+    [customers, currentCustomerId]
+  );
+
+  // Cart calculations
+  const cartCount = useMemo(
+    () => cart.reduce((sum, item) => sum + item.quantity, 0),
+    [cart]
+  );
+
+  const cartSubtotal = useMemo(() => {
+    return cart.reduce((sum, item) => {
+      const product = products.find((p) => p.id === item.productId);
+      if (!product) return sum;
+      return sum + product.price * item.quantity;
+    }, 0);
+  }, [cart, products]);
+
+  const cartDelivery = useMemo(() => calculateDelivery(cartSubtotal), [cartSubtotal]);
+  const cartTotal = cartSubtotal + cartDelivery;
+
+  const addToCart = useCallback(
+    (productId: string, variant?: string, quantity = 1, openDrawer = true) => {
+      const product = products.find((p) => p.id === productId);
+      if (!product) return;
+      if (product.stock <= 0) {
+        showToast("This demo item is currently out of stock.", "error");
+        return;
+      }
+      const chosenVariant = variant || product.variants[0] || "Standard";
+      setCart((prev) => {
+        const existingIndex = prev.findIndex(
+          (i) => i.productId === productId && i.variant === chosenVariant
+        );
+        if (existingIndex >= 0) {
+          const next = [...prev];
+          const updatedQty = Math.min(product.stock, next[existingIndex].quantity + quantity);
+          next[existingIndex] = { ...next[existingIndex], quantity: updatedQty };
+          return next;
+        }
+        return [
+          ...prev,
+          { productId, variant: chosenVariant, quantity: Math.min(product.stock, quantity) },
+        ];
+      });
+      showToast(`${product.name} added to your bag.`);
+      if (openDrawer) setCartOpen(true);
+    },
+    [products, showToast]
+  );
+
+  const removeFromCart = useCallback(
+    (productId: string, variant: string) => {
+      setCart((prev) => prev.filter((i) => !(i.productId === productId && i.variant === variant)));
+      showToast("Item removed from bag.", "info");
+    },
+    [showToast]
+  );
+
+  const updateCartQuantity = useCallback(
+    (productId: string, variant: string, quantity: number) => {
+      const product = products.find((p) => p.id === productId);
+      if (quantity <= 0) {
+        removeFromCart(productId, variant);
+        return;
+      }
+      const maxStock = product ? Math.max(1, product.stock) : 10;
+      setCart((prev) =>
+        prev.map((i) =>
+          i.productId === productId && i.variant === variant
+            ? { ...i, quantity: Math.min(maxStock, quantity) }
+            : i
+        )
+      );
+    },
+    [products, removeFromCart]
+  );
+
+  const clearCart = useCallback(() => setCart([]), []);
+
+  // Wishlist actions
+  const toggleWishlist = useCallback(
+    (productId: string) => {
+      const product = products.find((p) => p.id === productId);
+      setWishlist((prev) => {
+        if (prev.includes(productId)) {
+          if (product) showToast(`${product.name} removed from wishlist.`, "info");
+          return prev.filter((id) => id !== productId);
+        }
+        if (product) showToast(`${product.name} saved to wishlist.`);
+        return [...prev, productId];
+      });
+    },
+    [products, showToast]
+  );
+
+  const isInWishlist = useCallback((productId: string) => wishlist.includes(productId), [wishlist]);
+
+  const moveWishlistToCart = useCallback(
+    (productId: string) => {
+      addToCart(productId, undefined, 1, true);
+      setWishlist((prev) => prev.filter((id) => id !== productId));
+    },
+    [addToCart]
+  );
+
+  // Place demo order
+  const placeDemoOrder = useCallback(
+    (customerInfo: OrderCustomerInfo, paymentMethod: PaymentMethod, notes?: string) => {
+      if (cart.length === 0) {
+        return { ok: false, error: "Your shopping bag is empty." };
+      }
+
+      const orderItems = cart
+        .map((item) => {
+          const product = products.find((p) => p.id === item.productId);
+          if (!product) return null;
+          return {
+            productId: product.id,
+            name: product.name,
+            image: product.images[0] || "/images/prod-necklace-1.jpg",
+            variant: item.variant,
+            price: product.price,
+            quantity: item.quantity,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+
+      if (orderItems.length === 0) {
+        return { ok: false, error: "No valid products found in bag." };
+      }
+
+      const subtotal = orderItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+      const deliveryCharge = calculateDelivery(subtotal);
+      const total = subtotal + deliveryCharge;
+
+      const order: Order = {
+        id: generateOrderId(),
+        customerId: currentCustomerId || undefined,
+        customer: customerInfo,
+        items: orderItems,
+        subtotal,
+        deliveryCharge,
+        total,
+        paymentMethod,
+        status: "Confirmed",
+        createdAt: new Date().toISOString(),
+        notes,
+      };
+
+      // Update demo inventory
+      setProducts((prev) =>
+        prev.map((prod) => {
+          const orderedQty = orderItems
+            .filter((oi) => oi.productId === prod.id)
+            .reduce((sum, oi) => sum + oi.quantity, 0);
+          if (orderedQty === 0) return prod;
+          return { ...prod, stock: Math.max(0, prod.stock - orderedQty) };
+        })
+      );
+
+      setOrders((prev) => [order, ...prev]);
+      setCart([]);
+      showToast(`Demo order ${order.id} confirmed!`);
+      return { ok: true, order };
+    },
+    [cart, products, currentCustomerId, showToast]
+  );
+
+  const updateOrderStatus = useCallback(
+    (orderId: string, status: OrderStatus) => {
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
+      showToast(`Order ${orderId} updated to ${status}.`);
+    },
+    [showToast]
+  );
+
+  // Customer auth (Demo only)
+  const registerCustomer = useCallback(
+    (data: { fullName: string; email: string; phone: string; password: string }) => {
+      const exists = customers.some(
+        (c) => c.email.toLowerCase() === data.email.trim().toLowerCase()
+      );
+      if (exists) {
+        return { ok: false, error: "A demo account with this email already exists." };
+      }
+      const newCustomer: CustomerAccount = {
+        id: `cust-${Date.now()}`,
+        fullName: data.fullName.trim(),
+        email: data.email.trim().toLowerCase(),
+        phone: data.phone.trim(),
+        password: data.password,
+        joinedAt: new Date().toISOString(),
+        addresses: [],
+      };
+      setCustomers((prev) => [...prev, newCustomer]);
+      setCurrentCustomerId(newCustomer.id);
+      showToast(`Welcome to Velora Aabarna, ${newCustomer.fullName}.`);
+      return { ok: true };
+    },
+    [customers, showToast]
+  );
+
+  const loginCustomer = useCallback(
+    (email: string, password: string) => {
+      const match = customers.find(
+        (c) =>
+          c.email.toLowerCase() === email.trim().toLowerCase() &&
+          c.password === password
+      );
+      if (!match) {
+        return { ok: false, error: "Invalid demo credentials. Try ananya@demo.velora.in / demo123" };
+      }
+      setCurrentCustomerId(match.id);
+      showToast(`Welcome back, ${match.fullName}.`);
+      return { ok: true };
+    },
+    [customers, showToast]
+  );
+
+  const loginWithGoogle = useCallback(
+    (googleEmail = "velora.guest@gmail.com", googleName = "Velora Google Member") => {
+      const normalized = googleEmail.trim().toLowerCase();
+      const existing = customers.find((c) => c.email.toLowerCase() === normalized);
+      if (existing) {
+        setCurrentCustomerId(existing.id);
+        showToast(`Signed in with Google as ${existing.fullName}.`);
+        return;
+      }
+      const newCustomer: CustomerAccount = {
+        id: `cust-google-${Date.now()}`,
+        fullName: googleName.trim() || "Velora Member",
+        email: normalized,
+        phone: "+91 90000 00000",
+        password: `google-${Date.now()}`,
+        joinedAt: new Date().toISOString(),
+        addresses: [],
+      };
+      setCustomers((prev) => [...prev, newCustomer]);
+      setCurrentCustomerId(newCustomer.id);
+      showToast(`Welcome, ${newCustomer.fullName}.`);
+    },
+    [customers, showToast]
+  );
+
+  const logoutCustomer = useCallback(() => {
+    setCurrentCustomerId(null);
+    showToast("Signed out of your account.", "info");
+  }, [showToast]);
+
+  const addCustomerAddress = useCallback(
+    (address: Omit<Address, "id">) => {
+      if (!currentCustomerId) return;
+      const newAddress: Address = { ...address, id: `addr-${Date.now()}` };
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === currentCustomerId ? { ...c, addresses: [newAddress, ...c.addresses] } : c
+        )
+      );
+      showToast("Demo address saved.");
+    },
+    [currentCustomerId, showToast]
+  );
+
+  const removeCustomerAddress = useCallback(
+    (addressId: string) => {
+      if (!currentCustomerId) return;
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === currentCustomerId
+            ? { ...c, addresses: c.addresses.filter((a) => a.id !== addressId) }
+            : c
+        )
+      );
+      showToast("Address removed.", "info");
+    },
+    [currentCustomerId, showToast]
+  );
+
+  // Admin auth (Demo only)
+  const loginAdmin = useCallback(
+    (email: string, password: string) => {
+      if (
+        email.trim().toLowerCase() === "admin@velora.demo" &&
+        password === "velora2026"
+      ) {
+        setIsAdminAuthenticated(true);
+        showToast("Signed in to Velora Aabarna Demo Admin.");
+        return true;
+      }
+      return false;
+    },
+    [showToast]
+  );
+
+  const logoutAdmin = useCallback(() => {
+    setIsAdminAuthenticated(false);
+    showToast("Signed out of Admin Dashboard.", "info");
+  }, [showToast]);
+
+  // Admin product CRUD
+  const addProduct = useCallback(
+    (productData: Omit<Product, "id" | "slug" | "createdAt">) => {
+      const id = `va-${Math.floor(100 + Math.random() * 900)}${Date.now().toString().slice(-2)}`;
+      const newProduct: Product = {
+        ...productData,
+        id,
+        slug: slugify(productData.name) || id,
+        createdAt: new Date().toISOString(),
+      };
+      setProducts((prev) => [newProduct, ...prev]);
+      showToast(`Product "${newProduct.name}" added to catalogue.`);
+    },
+    [showToast]
+  );
+
+  const updateProduct = useCallback(
+    (id: string, updates: Partial<Product>) => {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === id
+            ? { ...p, ...updates, slug: updates.name ? slugify(updates.name) : p.slug }
+            : p
+        )
+      );
+      showToast("Product details updated.");
+    },
+    [showToast]
+  );
+
+  const deleteProduct = useCallback(
+    (id: string) => {
+      setProducts((prev) => prev.filter((p) => p.id !== id));
+      setCart((prev) => prev.filter((i) => i.productId !== id));
+      setWishlist((prev) => prev.filter((wid) => wid !== id));
+      showToast("Product removed from catalogue.", "info");
+    },
+    [showToast]
+  );
+
+  const toggleProductPublished = useCallback(
+    (id: string) => {
+      setProducts((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, published: !p.published } : p))
+      );
+      showToast("Product visibility updated.", "info");
+    },
+    [showToast]
+  );
+
+  // Admin category CRUD
+  const addCategory = useCallback(
+    (catData: Omit<Category, "id" | "slug">) => {
+      const newCategory: Category = {
+        ...catData,
+        id: `cat-${Date.now()}`,
+        slug: slugify(catData.name),
+      };
+      setCategories((prev) => [...prev, newCategory]);
+      showToast(`Category "${newCategory.name}" added.`);
+    },
+    [showToast]
+  );
+
+  const updateCategory = useCallback(
+    (id: string, updates: Partial<Category>) => {
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? { ...c, ...updates, slug: updates.name ? slugify(updates.name) : c.slug }
+            : c
+        )
+      );
+      showToast("Category updated.");
+    },
+    [showToast]
+  );
+
+  const deleteCategory = useCallback(
+    (id: string) => {
+      setCategories((prev) => prev.filter((c) => c.id !== id));
+      showToast("Category deleted.", "info");
+    },
+    [showToast]
+  );
+
+  const submitContactForm = useCallback(
+    (data: { name: string; email: string; phone: string; message: string }) => {
+      const entry: ContactSubmission = {
+        ...data,
+        id: `msg-${Date.now()}`,
+        createdAt: new Date().toISOString(),
+      };
+      setContactSubmissions((prev) => [entry, ...prev]);
+      showToast("Demo enquiry saved locally. No external email was sent.");
+    },
+    [showToast]
+  );
+
+  const resetDemoData = useCallback(() => {
+    setProducts(INITIAL_PRODUCTS);
+    setCategories(INITIAL_CATEGORIES);
+    setCart([]);
+    setWishlist([]);
+    setCustomers(INITIAL_CUSTOMERS);
+    setCurrentCustomerId(null);
+    setOrders(INITIAL_ORDERS);
+    setContactSubmissions([]);
+    setCartOpen(false);
+    setQuickViewProduct(null);
+    if (typeof window !== "undefined") {
+      Object.values(STORAGE_KEYS).forEach((key) => {
+        if (key !== STORAGE_KEYS.adminAuth) {
+          window.localStorage.removeItem(key);
+        }
+      });
+    }
+    showToast("Demo data has been reset to defaults.", "info");
+  }, [showToast]);
+
+  const value: StoreContextValue = {
+    isHydrated,
+    products,
+    categories,
+    cart,
+    wishlist,
+    customers,
+    currentCustomer,
+    orders,
+    contactSubmissions,
+    isAdminAuthenticated,
+    isCartOpen,
+    quickViewProduct,
+    toasts,
+    isProductLoading,
+    setCartOpen,
+    setQuickViewProduct,
+    navigateToProduct,
+    showToast,
+    dismissToast,
+    addToCart,
+    removeFromCart,
+    updateCartQuantity,
+    clearCart,
+    cartCount,
+    cartSubtotal,
+    cartDelivery,
+    cartTotal,
+    toggleWishlist,
+    isInWishlist,
+    moveWishlistToCart,
+    placeDemoOrder,
+    updateOrderStatus,
+    registerCustomer,
+    loginCustomer,
+    loginWithGoogle,
+    logoutCustomer,
+    addCustomerAddress,
+    removeCustomerAddress,
+    loginAdmin,
+    logoutAdmin,
+    addProduct,
+    updateProduct,
+    deleteProduct,
+    toggleProductPublished,
+    addCategory,
+    updateCategory,
+    deleteCategory,
+    submitContactForm,
+    resetDemoData,
+  };
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}
+
+export function useStore() {
+  const ctx = useContext(StoreContext);
+  if (!ctx) {
+    throw new Error("useStore must be used inside a StoreProvider");
+  }
+  return ctx;
+}

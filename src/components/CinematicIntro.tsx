@@ -1,0 +1,159 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+const SESSION_KEY = "velora_aabarna_intro_seen_v1";
+
+const PARTICLES = [
+  { left: "12%", top: "24%", size: 3, delay: "0.2s", duration: "4.6s" },
+  { left: "24%", top: "68%", size: 2, delay: "0.8s", duration: "5.2s" },
+  { left: "34%", top: "18%", size: 2.5, delay: "1.1s", duration: "4.2s" },
+  { left: "42%", top: "78%", size: 3, delay: "0.5s", duration: "5.6s" },
+  { left: "58%", top: "16%", size: 2, delay: "1.4s", duration: "4.8s" },
+  { left: "66%", top: "72%", size: 3, delay: "0.3s", duration: "5.1s" },
+  { left: "78%", top: "28%", size: 2.5, delay: "0.9s", duration: "4.5s" },
+  { left: "86%", top: "62%", size: 2, delay: "1.2s", duration: "5.4s" },
+  { left: "18%", top: "48%", size: 2, delay: "1.6s", duration: "4.9s" },
+  { left: "82%", top: "44%", size: 2.5, delay: "0.4s", duration: "4.4s" },
+  { left: "49%", top: "12%", size: 2, delay: "0.7s", duration: "5.3s" },
+  { left: "52%", top: "86%", size: 2.5, delay: "1.0s", duration: "4.7s" },
+];
+
+export default function CinematicIntro() {
+  const [visible, setVisible] = useState(false);
+  const [exiting, setExiting] = useState(false);
+
+  // Check session storage on mount; do not mark seen until the timer effect runs
+  // so React StrictMode double-mounting never cancels the exit timer.
+  useEffect(() => {
+    try {
+      const seen = window.sessionStorage.getItem(SESSION_KEY);
+      if (seen) return;
+
+      const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (prefersReduced) {
+        window.sessionStorage.setItem(SESSION_KEY, "1");
+        return;
+      }
+
+      setVisible(true);
+    } catch {
+      setVisible(false);
+    }
+  }, []);
+
+  // Always schedule the 5-second transition whenever visible is true
+  useEffect(() => {
+    if (!visible) return;
+
+    try {
+      window.sessionStorage.setItem(SESSION_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+
+    const exitTimer = window.setTimeout(() => {
+      setExiting(true);
+    }, 4300);
+
+    const unmountTimer = window.setTimeout(() => {
+      setVisible(false);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(exitTimer);
+      window.clearTimeout(unmountTimer);
+    };
+  }, [visible]);
+
+  if (!visible) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Velora Aabarna Brand Introduction"
+      aria-modal="true"
+      className={`fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-[#04211c] transition-opacity duration-700 ease-out ${
+        exiting ? "pointer-events-none opacity-0" : "opacity-100"
+      }`}
+    >
+      {/* Peacock-feather inspired atmospheric emerald background */}
+      <div className="peacock-texture absolute inset-0" />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(circle at 50% 44%, rgba(7,61,53,0.55) 0%, rgba(4,33,28,0.92) 66%, #021410 100%)",
+        }}
+      />
+
+      {/* Delicate floating antique-gold particles */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        {PARTICLES.map((p, idx) => (
+          <span
+            key={idx}
+            className="absolute rounded-full bg-[#C5A15B]"
+            style={{
+              left: p.left,
+              top: p.top,
+              width: `${p.size}px`,
+              height: `${p.size}px`,
+              boxShadow: "0 0 10px rgba(197, 161, 91, 0.7)",
+              animation: `vaFloatParticle ${p.duration} ease-in-out ${p.delay} infinite`,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Central Emblem & Signature Reveal */}
+      <div className="relative z-10 flex flex-col items-center px-6 text-center">
+        {/* Soft golden ambient halo */}
+        <div
+          className="animate-va-halo pointer-events-none absolute -top-10 h-64 w-64 rounded-full blur-3xl sm:h-80 sm:w-80"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(197,161,91,0.32) 0%, rgba(7,61,53,0.12) 55%, transparent 75%)",
+          }}
+        />
+
+        {/* Original Logo with Golden Light Sweep */}
+        <div className="animate-va-logo relative mb-8 h-40 w-40 overflow-hidden rounded-full border border-[#C5A15B]/45 bg-[#073D35] shadow-[0_18px_60px_rgba(0,0,0,0.6)] sm:h-52 sm:w-52">
+          <img
+            src="/images/velora-logo.jpg"
+            alt="Velora Aabarna original emblem"
+            className="h-full w-full object-cover"
+            onError={() => {
+              setExiting(true);
+              window.setTimeout(() => setVisible(false), 300);
+            }}
+          />
+          {/* Subtle golden light sweep */}
+          <div
+            aria-hidden="true"
+            className="animate-va-sweep pointer-events-none absolute inset-y-0 -left-1/2 w-1/2"
+            style={{
+              background:
+                "linear-gradient(90deg, transparent 0%, rgba(220,192,130,0.18) 35%, rgba(255,243,210,0.62) 50%, rgba(220,192,130,0.18) 65%, transparent 100%)",
+            }}
+          />
+        </div>
+
+        {/* Brand Name */}
+        <h1 className="animate-va-title font-serif text-3xl font-light tracking-[0.34em] text-[#F8F5EE] sm:text-5xl">
+          VELORA AABARNA
+        </h1>
+
+        {/* Drawn Antique-Gold Line */}
+        <div
+          aria-hidden="true"
+          className="animate-va-line my-5 h-[1px] w-44 origin-center bg-gradient-to-r from-transparent via-[#C5A15B] to-transparent sm:w-64"
+        />
+
+        {/* Tagline */}
+        <p className="animate-va-tagline text-[10px] font-medium tracking-[0.42em] text-[#DCC082] sm:text-xs">
+          THE ART OF TIMELESS ADORNMENT
+        </p>
+      </div>
+    </div>
+  );
+}

@@ -1,69 +1,429 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { InstagramIcon } from "@/components/InstagramIcon";
+import { useStore } from "@/context/StoreContext";
+import {
+  EDITORIAL_COLLECTIONS,
+  INSTAGRAM_GALLERY,
+  SAMPLE_TESTIMONIALS,
+} from "@/data/mockData";
+import ProductCard from "@/components/ProductCard";
+
+const INSTAGRAM_URL = "https://www.instagram.com/velora.aabarnaofficial/";
+
+const HERO_SLIDES = [
+  {
+    src: "/images/hero-campaign.jpg",
+    alt: "Velora Aabarna luxury traditional Indian antique gold jewellery campaign",
+  },
+  {
+    src: "/images/collection-bridal.jpg",
+    alt: "Velora Aabarna bridal antique gold choker, haram, and jhumka ensemble",
+  },
+  {
+    src: "/images/collection-temple.jpg",
+    alt: "Velora Aabarna matte antique gold temple jewellery showcase",
+  },
+  {
+    src: "/images/about-editorial.jpg",
+    alt: "Velora Aabarna heritage jewellery with peacock feather on emerald silk",
+  },
+];
+
+export default function HomePage() {
+  const { products, categories } = useStore();
+  const [heroIndex, setHeroIndex] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const publishedProducts = products.filter((p) => p.published);
+  const bestsellers = publishedProducts.filter((p) => p.isBestseller).slice(0, 4);
+  const newArrivals = publishedProducts.filter((p) => p.isNewArrival).slice(0, 4);
+  const scrollingTestimonials = [...SAMPLE_TESTIMONIALS, ...SAMPLE_TESTIMONIALS];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="bg-[#F8F5EE] text-[#24231F]">
+      {/* 1. HERO CAMPAIGN — 4-IMAGE SCROLLING SHOWCASE */}
+      <section
+        aria-label="Featured Jewellery Showcase"
+        className="relative h-[68vh] min-h-[440px] w-full overflow-hidden bg-[#073D35] sm:h-[78vh] lg:h-[84vh]"
+      >
+        <div
+          className="flex h-full w-full transition-transform duration-700 ease-out"
+          style={{ transform: `translateX(-${heroIndex * 100}%)` }}
+        >
+          {HERO_SLIDES.map((slide, idx) => (
+            <div key={slide.src} className="relative h-full w-full shrink-0">
+              <img
+                src={slide.src}
+                alt={slide.alt}
+                loading={idx === 0 ? "eager" : "lazy"}
+                className="h-full w-full object-cover object-center"
+              />
+            </div>
+          ))}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        {/* Bottom-Left Logo + Explore Button */}
+        <div className="absolute bottom-6 left-5 z-20 flex items-center gap-4 sm:bottom-10 sm:left-10">
+          <Link
+            href="/"
+            aria-label="Velora Aabarna"
+            className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-2 border-[#C5A15B]/80 bg-[#073D35] shadow-xl transition-transform duration-300 hover:scale-105 sm:h-16 sm:w-16"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+            <img
+              src="/images/velora-logo.jpg"
+              alt="Velora Aabarna Logo"
+              className="h-full w-full object-cover"
             />
-            Deploy Now
-          </a>
+          </Link>
+          <Link
+            href="/shop"
+            className="inline-flex items-center gap-2.5 border border-[#C5A15B] bg-[#04211c]/80 px-6 py-3 text-xs font-medium uppercase tracking-[0.22em] text-[#F8F5EE] backdrop-blur-sm transition hover:bg-[#C5A15B] hover:text-[#102A25]"
+          >
+            <span>Explore</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {/* Previous / Next Controls */}
+        <button
+          type="button"
+          onClick={() =>
+            setHeroIndex((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
+          }
+          aria-label="Previous hero image"
+          className="absolute left-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F8F5EE]/35 bg-[#04211c]/45 text-[#F8F5EE] backdrop-blur-sm transition hover:bg-[#073D35] sm:left-6 sm:h-11 sm:w-11"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setHeroIndex((prev) => (prev + 1) % HERO_SLIDES.length)}
+          aria-label="Next hero image"
+          className="absolute right-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F8F5EE]/35 bg-[#04211c]/45 text-[#F8F5EE] backdrop-blur-sm transition hover:bg-[#073D35] sm:right-6 sm:h-11 sm:w-11"
+        >
+          <ChevronRight className="h-5 w-5" />
+        </button>
+
+        {/* Slide Indicator Dots */}
+        <div className="absolute bottom-6 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-2.5 rounded-full bg-[#04211c]/45 px-3.5 py-2 backdrop-blur-sm sm:flex">
+          {HERO_SLIDES.map((slide, idx) => (
+            <button
+              key={slide.src}
+              type="button"
+              onClick={() => setHeroIndex(idx)}
+              aria-label={`View hero slide ${idx + 1}`}
+              className={`h-2 rounded-full transition-all duration-300 ${
+                heroIndex === idx ? "w-7 bg-[#C5A15B]" : "w-2 bg-[#F8F5EE]/60 hover:bg-[#F8F5EE]"
+              }`}
+            />
+          ))}
+        </div>
+      </section>
+
+      {/* 2. NEW ARRIVALS */}
+      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
+        <div className="mb-12 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-[11px] uppercase tracking-[0.26em] text-[#9E7E3E]">
+              Latest Additions
+            </p>
+            <h2 className="mt-2 font-serif text-3xl font-normal text-[#073D35] sm:text-4xl">
+              New Arrivals
+            </h2>
+          </div>
+          <Link
+            href="/shop?sort=newest"
+            className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-[#073D35] transition hover:text-[#9E7E3E]"
+          >
+            <span>Explore New In</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 sm:gap-7 lg:grid-cols-4">
+          {newArrivals.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      </section>
+
+      {/* 3. SHOP BY CATEGORY */}
+      <section className="border-t border-[#DFD6C5] bg-[#EEE7D8]/35 py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-12 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.26em] text-[#9E7E3E]">
+                Curated Silhouettes
+              </p>
+              <h2 className="mt-2 font-serif text-3xl font-normal tracking-[0.02em] text-[#073D35] sm:text-4xl">
+                Shop by Category
+              </h2>
+            </div>
+            <Link
+              href="/shop"
+              className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-[#073D35] transition hover:text-[#9E7E3E]"
+            >
+              <span>View All Jewellery</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+            {categories.slice(0, 8).map((cat) => (
+              <Link
+                key={cat.id}
+                href={`/shop?category=${encodeURIComponent(cat.name)}`}
+                className="group relative aspect-[3/4] overflow-hidden bg-[#102A25]"
+              >
+                <img
+                  src={cat.image}
+                  alt={cat.name}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#04211c]/88 via-[#04211c]/20 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                  <h3 className="font-serif text-lg font-medium tracking-[0.04em] text-[#F8F5EE] sm:text-xl">
+                    {cat.name}
+                  </h3>
+                  <span className="mt-1 inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.18em] text-[#DCC082] transition-transform duration-300 group-hover:translate-x-1">
+                    Explore <ArrowRight className="h-3 w-3" />
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. BESTSELLERS */}
+      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
+        <div className="mb-12 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-[11px] uppercase tracking-[0.26em] text-[#9E7E3E]">
+              Most Loved Pieces
+            </p>
+            <h2 className="mt-2 font-serif text-3xl font-normal text-[#073D35] sm:text-4xl">
+              Bestsellers
+            </h2>
+          </div>
+          <Link
+            href="/shop?sort=popular"
+            className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-[#073D35] transition hover:text-[#9E7E3E]"
+          >
+            <span>Shop All Bestsellers</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 sm:gap-7 lg:grid-cols-4">
+          {bestsellers.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      </section>
+
+      {/* 5. FEATURED COLLECTIONS */}
+      <section className="border-y border-[#DFD6C5] bg-[#EEE7D8]/55 py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-12 text-center">
+            <p className="text-[11px] uppercase tracking-[0.28em] text-[#9E7E3E]">
+              Editorial Showcase
+            </p>
+            <h2 className="mt-2 font-serif text-3xl font-normal text-[#073D35] sm:text-4xl">
+              Featured Collections
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {EDITORIAL_COLLECTIONS.map((col) => (
+              <Link
+                key={col.id}
+                href={col.href}
+                className="group relative aspect-[3/4] overflow-hidden bg-[#102A25]"
+              >
+                <img
+                  src={col.image}
+                  alt={col.title}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#04211c]/90 via-[#04211c]/25 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-7">
+                  <div className="mb-3 h-[1px] w-10 bg-[#C5A15B] transition-all duration-300 group-hover:w-16" />
+                  <h3 className="font-serif text-2xl font-medium text-[#F8F5EE] sm:text-3xl">
+                    {col.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#EEE7D8]/85">
+                    {col.subtitle}
+                  </p>
+                  <span className="mt-4 inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.2em] text-[#DCC082]">
+                    Discover <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6. BRAND PHILOSOPHY */}
+      <section className="bg-[#073D35] text-[#F8F5EE]">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:px-8">
+          <div className="relative aspect-[3/4] overflow-hidden border border-[#C5A15B]/30 bg-[#102A25]">
+            <img
+              src="/images/about-editorial.jpg"
+              alt="Velora Aabarna heritage styling still life"
+              loading="lazy"
+              className="h-full w-full object-cover"
+            />
+          </div>
+          <div className="max-w-xl">
+            <div className="mb-5 inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.28em] text-[#DCC082]">
+              <Sparkles className="h-3.5 w-3.5 text-[#C5A15B]" />
+              <span>Brand Philosophy</span>
+            </div>
+            <h2 className="font-serif text-4xl font-light leading-tight text-[#F8F5EE] sm:text-5xl">
+              Tradition, Reimagined.
+            </h2>
+            <div className="my-6 h-[1px] w-20 bg-[#C5A15B]" />
+            <p className="text-sm leading-relaxed text-[#EEE7D8]/85 sm:text-base">
+              Velora Aabarna celebrates the quiet grace of traditional Indian adornment through a
+              contemporary editorial lens. Inspired by ornamental peacock motifs, deep emerald
+              hues, and warm antique-gold finishes, our curated showcase honours timeless styling
+              made for modern wardrobes.
+            </p>
+            <p className="mt-4 text-sm leading-relaxed text-[#EEE7D8]/75">
+              Whether styled for grand bridal celebrations or refined everyday moments, each look
+              is presented with serene balance and understated poise.
+            </p>
+            <Link
+              href="/about"
+              className="mt-8 inline-flex items-center gap-2 border border-[#C5A15B] px-7 py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#DCC082] transition hover:bg-[#C5A15B] hover:text-[#102A25]"
+            >
+              <span>Read Our Story</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* PROMOTIONAL CAMPAIGN BANNER */}
+      <section className="relative overflow-hidden bg-[#102A25] py-24 text-center text-[#F8F5EE]">
+        <img
+          src="/images/collection-bridal.jpg"
+          alt="Bridal campaign banner"
+          loading="lazy"
+          className="absolute inset-0 h-full w-full object-cover opacity-30"
+        />
+        <div className="absolute inset-0 bg-[#073D35]/75" />
+        <div className="relative z-10 mx-auto max-w-2xl px-4">
+          <p className="text-[11px] uppercase tracking-[0.3em] text-[#DCC082]">
+            The Bridal Edit
+          </p>
+          <h2 className="mt-3 font-serif text-3xl font-light sm:text-5xl">
+            Curated for Unforgettable Celebrations
+          </h2>
+          <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-[#EEE7D8]/85">
+            Explore coordinated chokers, layered temple harams, and signature emerald accents
+            tailored for ceremonial brilliance.
+          </p>
+          <Link
+            href="/shop?collection=The+Bridal+Edit"
+            className="mt-8 inline-flex items-center gap-2 bg-[#C5A15B] px-8 py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#102A25] transition hover:bg-[#DCC082]"
+          >
+            <span>Shop Now</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </section>
+
+      {/* SCROLLING TESTIMONIALS */}
+      <section className="overflow-hidden border-b border-[#DFD6C5] bg-[#EEE7D8]/50 py-20">
+        <div className="mx-auto mb-12 max-w-7xl px-4 text-center sm:px-6 lg:px-8">
+          <p className="text-[11px] uppercase tracking-[0.26em] text-[#9E7E3E]">
+            Client Reflections
+          </p>
+          <h2 className="mt-2 font-serif text-3xl font-normal text-[#073D35] sm:text-4xl">
+            Reflections of Elegance
+          </h2>
+        </div>
+
+        <div className="relative w-full overflow-hidden">
+          <div className="animate-va-marquee flex w-max gap-6 px-4">
+            {scrollingTestimonials.map((item, idx) => (
+              <blockquote
+                key={`${item.id}-${idx}`}
+                className="flex w-[320px] shrink-0 flex-col border border-[#DFD6C5] bg-[#F8F5EE] p-7 sm:w-[380px]"
+              >
+                <span className="mb-4 text-[10px] uppercase tracking-[0.2em] text-[#9E7E3E]">
+                  {item.occasion}
+                </span>
+                <p className="font-serif text-lg leading-relaxed text-[#24231F]">
+                  &ldquo;{item.quote}&rdquo;
+                </p>
+                <footer className="mt-auto pt-6 text-xs text-[#81786B]">{item.author}</footer>
+              </blockquote>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* INSTAGRAM GALLERY */}
+      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
+        <div className="mb-10 flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
+          <div>
+            <p className="text-[11px] uppercase tracking-[0.26em] text-[#9E7E3E]">
+              @velora.aabarnaofficial
+            </p>
+            <h2 className="mt-2 font-serif text-3xl font-normal text-[#073D35] sm:text-4xl">
+              Follow Our Aesthetic
+            </h2>
+          </div>
           <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+            href={INSTAGRAM_URL}
             target="_blank"
             rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 bg-[#073D35] px-6 py-3 text-xs font-medium uppercase tracking-[0.18em] text-[#F8F5EE] transition hover:bg-[#102A25]"
           >
-            Documentation
+            <InstagramIcon className="h-4 w-4 text-[#DCC082]" />
+            <span>Follow Us on Instagram</span>
           </a>
         </div>
-      </main>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {INSTAGRAM_GALLERY.map((item, idx) => (
+            <a
+              key={idx}
+              href={INSTAGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group relative aspect-square overflow-hidden bg-[#EEE7D8]"
+            >
+              <img
+                src={item.src}
+                alt={item.alt}
+                loading="lazy"
+                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+              />
+              <div className="absolute inset-0 flex items-center justify-center bg-[#073D35]/0 transition-colors duration-300 group-hover:bg-[#073D35]/45">
+                <InstagramIcon className="h-6 w-6 text-[#F8F5EE] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
