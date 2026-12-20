@@ -30,7 +30,9 @@ export default function ProductDetailPage() {
   const [activeImage, setActiveImage] = useState(0);
   const [selectedVariant, setSelectedVariant] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [openAccordion, setOpenAccordion] = useState<"specs" | "care" | null>("specs");
+  const [openAccordion, setOpenAccordion] = useState<
+    "specs" | "care" | "shipping" | "return" | "privacy" | "terms" | null
+  >("specs");
 
   useEffect(() => {
     if (product) {
@@ -273,23 +275,68 @@ export default function ProductDetailPage() {
                 </ul>
               )}
             </div>
-          </div>
 
-          {/* Store Policies */}
-          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {[
-              { label: "Shipping Policy", href: "/policies/shipping-policy" },
-              { label: "Return Policy", href: "/policies/return-policy" },
-              { label: "Privacy Policy", href: "/policies/privacy-policy" },
-              { label: "Terms & Conditions", href: "/policies/terms" },
+              {
+                key: "shipping" as const,
+                title: "Shipping Policy",
+                lines: [
+                  "Complimentary shipping is available on all orders of ₹5,000 and above; a standard ₹199 fee applies to orders below ₹5,000.",
+                  "Orders are carefully packed in protective keepsake packaging and dispatched within 2–3 business days across India.",
+                  "Tracking details are shared directly to your registered email and mobile number once dispatched.",
+                ],
+              },
+              {
+                key: "return" as const,
+                title: "Return Policy",
+                lines: [
+                  "Each Velora Aabarna piece undergoes thorough quality checks prior to dispatch.",
+                  "In the rare event of transit damage or an incorrect item received, notify our concierge within 48 hours of delivery with an unboxing video for a smooth replacement.",
+                  "Returned items must be unused, unworn, and in their original packaging with tags intact.",
+                ],
+              },
+              {
+                key: "privacy" as const,
+                title: "Privacy Policy",
+                lines: [
+                  "Velora Aabarna respects your privacy and protects your personal information.",
+                  "Details shared during checkout, account registration, or enquiries are used solely to process orders and enhance your shopping experience.",
+                  "We never sell or rent customer personal data to third parties.",
+                ],
+              },
+              {
+                key: "terms" as const,
+                title: "Terms & Conditions",
+                lines: [
+                  "By placing an order with Velora Aabarna, you agree to our boutique terms and policies.",
+                  "All jewellery imagery, designs, and brand assets are the property of Velora Aabarna.",
+                  "Prices are listed in Indian Rupees (INR) and are subject to updates without prior notice.",
+                ],
+              },
             ].map((policy) => (
-              <Link
-                key={policy.href}
-                href={policy.href}
-                className="border border-[#DFD6C5] bg-[#EEE7D8]/45 px-3 py-2.5 text-center text-[10px] font-medium uppercase tracking-[0.12em] text-[#073D35] transition hover:border-[#073D35] hover:bg-[#073D35] hover:text-[#F8F5EE]"
-              >
-                {policy.label}
-              </Link>
+              <div key={policy.key}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenAccordion(openAccordion === policy.key ? null : policy.key)
+                  }
+                  className="flex w-full items-center justify-between py-4 text-left text-xs font-medium uppercase tracking-[0.18em] text-[#073D35]"
+                >
+                  <span>{policy.title}</span>
+                  {openAccordion === policy.key ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
+                </button>
+                {openAccordion === policy.key && (
+                  <ul className="list-disc space-y-2 pb-5 pl-5 text-sm text-[#81786B]">
+                    {policy.lines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             ))}
           </div>
         </div>

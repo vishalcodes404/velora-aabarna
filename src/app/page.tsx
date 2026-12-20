@@ -16,20 +16,24 @@ const INSTAGRAM_URL = "https://www.instagram.com/velora.aabarnaofficial/";
 
 const HERO_SLIDES = [
   {
-    src: "/images/hero-campaign.jpg",
+    desktopSrc: "/images/hero-campaign.jpg",
+    mobileSrc: "/images/collection-bridal.jpg",
     alt: "Velora Aabarna luxury traditional Indian antique gold jewellery campaign",
   },
   {
-    src: "/images/collection-bridal.jpg",
-    alt: "Velora Aabarna bridal antique gold choker, haram, and jhumka ensemble",
-  },
-  {
-    src: "/images/collection-temple.jpg",
+    desktopSrc: "/images/collection-temple.jpg",
+    mobileSrc: "/images/prod-necklace-1.jpg",
     alt: "Velora Aabarna matte antique gold temple jewellery showcase",
   },
   {
-    src: "/images/about-editorial.jpg",
-    alt: "Velora Aabarna heritage jewellery with peacock feather on emerald silk",
+    desktopSrc: "/images/prod-bangles-1.jpg",
+    mobileSrc: "/images/prod-jhumka-1.jpg",
+    alt: "Velora Aabarna carved antique gold bangles and temple artistry",
+  },
+  {
+    desktopSrc: "/images/collection-everyday.jpg",
+    mobileSrc: "/images/about-editorial.jpg",
+    alt: "Velora Aabarna contemporary gold chains and pearl elegance",
   },
 ];
 
@@ -61,33 +65,49 @@ export default function HomePage() {
           style={{ transform: `translateX(-${heroIndex * 100}%)` }}
         >
           {HERO_SLIDES.map((slide, idx) => (
-            <div key={slide.src} className="relative h-full w-full shrink-0">
+            <div key={slide.desktopSrc} className="relative h-full w-full shrink-0">
               <img
-                src={slide.src}
+                src={slide.desktopSrc}
                 alt={slide.alt}
                 loading={idx === 0 ? "eager" : "lazy"}
-                className="h-full w-full object-cover object-center"
+                className="hidden h-full w-full object-cover object-center md:block"
+              />
+              <img
+                src={slide.mobileSrc}
+                alt={slide.alt}
+                loading={idx === 0 ? "eager" : "lazy"}
+                className="block h-full w-full object-cover object-center md:hidden"
               />
             </div>
           ))}
         </div>
 
-        {/* Bottom-Left Logo + Explore Button */}
-        <div className="absolute bottom-6 left-5 z-20 flex items-center gap-4 sm:bottom-10 sm:left-10">
+        {/* Bottom-Left Logo + Brand Name + Explore Button Below */}
+        <div className="absolute bottom-6 left-5 z-20 flex flex-col items-start gap-4 sm:bottom-10 sm:left-10">
           <Link
             href="/"
             aria-label="Velora Aabarna"
-            className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-2 border-[#C5A15B]/80 bg-[#073D35] shadow-xl transition-transform duration-300 hover:scale-105 sm:h-16 sm:w-16"
+            className="group flex items-center gap-4"
           >
-            <img
-              src="/images/velora-logo.jpg"
-              alt="Velora Aabarna Logo"
-              className="h-full w-full object-cover"
-            />
+            <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-[#C5A15B]/85 bg-[#073D35] shadow-2xl transition-transform duration-300 group-hover:scale-105 sm:h-24 sm:w-24">
+              <img
+                src="/images/velora-logo.jpg"
+                alt="Velora Aabarna Logo"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <div className="drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+              <p className="font-serif text-2xl font-medium tracking-[0.22em] text-[#F8F5EE] sm:text-3xl">
+                VELORA AABARNA
+              </p>
+              <p className="mt-1 text-[10px] uppercase tracking-[0.28em] text-[#DCC082] sm:text-xs">
+                The Art of Timeless Adornment
+              </p>
+            </div>
           </Link>
           <Link
             href="/shop"
-            className="inline-flex items-center gap-2.5 border border-[#C5A15B] bg-[#04211c]/80 px-6 py-3 text-xs font-medium uppercase tracking-[0.22em] text-[#F8F5EE] backdrop-blur-sm transition hover:bg-[#C5A15B] hover:text-[#102A25]"
+            className="inline-flex items-center gap-2.5 border border-[#C5A15B] bg-[#04211c]/85 px-7 py-3 text-xs font-medium uppercase tracking-[0.22em] text-[#F8F5EE] backdrop-blur-sm transition hover:bg-[#C5A15B] hover:text-[#102A25]"
           >
             <span>Explore</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -119,7 +139,7 @@ export default function HomePage() {
         <div className="absolute bottom-6 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-2.5 rounded-full bg-[#04211c]/45 px-3.5 py-2 backdrop-blur-sm sm:flex">
           {HERO_SLIDES.map((slide, idx) => (
             <button
-              key={slide.src}
+              key={slide.desktopSrc}
               type="button"
               onClick={() => setHeroIndex(idx)}
               aria-label={`View hero slide ${idx + 1}`}
