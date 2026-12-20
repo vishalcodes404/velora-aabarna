@@ -26,6 +26,15 @@ import type {
 } from "@/types/store";
 import { calculateDelivery, generateOrderId, slugify } from "@/lib/format";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import {
+  isUuid,
+  loadCatalogueFromSupabase,
+  loadPrivateDataFromSupabase,
+  mapDbCategory,
+  mapDbCollection,
+  mapDbHeroSlide,
+  mapDbProduct,
+} from "@/lib/supabaseStore";
 
 const STORAGE_KEYS = {
   products: "va_demo_products_v1",
@@ -217,6 +226,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setOrders(readLS(STORAGE_KEYS.orders, INITIAL_ORDERS));
     setContactSubmissions(readLS(STORAGE_KEYS.contacts, []));
     setIsHydrated(true);
+
+    // Load authoritative public catalogue from Supabase (if tables are seeded)
+    void loadCatalogueFromSupabase().then((data) => {
+      if (!data) return;
+      if (data.categories && data.categories.length > 0) setCategories(data.categories);
+      if (data.collections && data.collections.length > 0) setCollections(data.collections);
+      if (data.heroSlides && data.heroSlides.length > 0) setHeroSlides(data.heroSlides);
+      if (data.products && data.products.length > 0) setProducts(data.products);
+    });
   }, []);
 
   // Sync Supabase Auth session & real profile role (Email/Password & Google OAuth)
@@ -280,65 +298,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
       setCurrentCustomerId(user.id);
 
-      // Load real customer orders from Supabase (RLS enforces own orders or admin all)
-      const { data: dbOrders } = await supabase
-        .from("orders")
-        .select("*, order_items(*)")
-        .order("created_at", { ascending: false });
-
-      if (dbOrders && dbOrders.length > 0) {
-        const mappedOrders: Order[] = dbOrders.map((row: Record<string, unknown>) => ({
-          id: String(row.id),
-          customerId: row.user_id ? String(row.user_id) : undefined,
-          customer: {
-            fullName: String(row.customer_name || ""),
-            email: String(row.customer_email || ""),
-            phone: String(row.customer_phone || ""),
-            addressLine1: String(row.address_line1 || ""),
-            street: String(row.street || ""),
-            city: String(row.city || ""),
-            state: String(row.state || ""),
-            pinCode: String(row.pin_code || ""),
-          },
-          items: Array.isArray(row.order_items)
-            ? row.order_items.map((oi: Record<string, unknown>) => ({
-                productId: String(oi.product_id || ""),
-                name: String(oi.name || ""),
-                image: String(oi.image_url || "/images/prod-necklace-1.jpg"),
-                variant: String(oi.variant || "Standard"),
-                price: Number(oi.price || 0),
-                quantity: Number(oi.quantity || 1),
-              }))
-            : [],
-          subtotal: Number(row.subtotal || 0),
-          deliveryCharge: Number(row.delivery_charge || 0),
-          total: Number(row.total || 0),
-          paymentMethod: String(row.payment_method || "UPI") as PaymentMethod,
-          status: String(row.status || "Pending") as OrderStatus,
-          createdAt: String(row.created_at || new Date().toISOString()),
-          notes: row.notes ? String(row.notes) : undefined,
-        }));
-        setOrders(mappedOrders);
-      }
-
-      // If verified admin, load real contact enquiries protected by RLS
-      if (isAdmin) {
-        const { data: dbEnquiries } = await supabase
-          .from("contact_enquiries")
-          .select("*")
-          .order("created_at", { ascending: false });
-
-        if (dbEnquiries) {
-          setContactSubmissions(
-            dbEnquiries.map((e: Record<string, unknown>) => ({
-              id: String(e.id),
-              name: String(e.name || ""),
-              email: String(e.email || ""),
-              phone: String(e.phone || ""),
-              message: String(e.message || ""),
-              createdAt: String(e.created_at || new Date().toISOString()),
-            }))
+      // Load private user data (addresses, cart, wishlist, orders) & admin data from Supabase
+      const privateData = await loadPrivateDataFromSupabase(user.id, isAdmin);
+      if (privateData) {
+        if (privateData.addresses) {
+          setCustomers((prev) =>
+            prev.map((c) =>
+              c.id === user.id ? { ...c, addresses: privateData.addresses || [] } : c
+            )
           );
+        }
+        if (privateData.cartItems && privateData.cartItems.length > 0) {
+          setUserCarts((all) => ({ ...all, [user.id]: privateData.cartItems || [] }));
+        }
+        if (privateData.wishlistIds && privateData.wishlistIds.length > 0) {
+          setUserWishlists((all) => ({ ...all, [user.id]: privateData.wishlistIds || [] }));
+        }
+        if (privateData.orders && privateData.orders.length > 0) {
+          setOrders(privateData.orders);
+        }
+        if (isAdmin && privateData.enquiries) {
+          setContactSubmissions(privateData.enquiries);
+        }
+        if (isAdmin && privateData.customers && privateData.customers.length > 0) {
+          setCustomers((prev) => {
+            const byId = new Map(prev.map((c) => [c.id, c]));
+            for (const p of privateData.customers || []) {
+              const existing = byId.get(p.id);
+              byId.set(p.id, existing ? { ...existing, ...p, addresses: existing.addresses } : p);
+            }
+            return Array.from(byId.values());
+          });
         }
       }
     };
@@ -529,25 +519,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       const chosenVariant = variant || product.variants[0] || "Standard";
+      let nextQty = Math.min(product.stock, quantity);
       updateActiveCart((prev) => {
         const existingIndex = prev.findIndex(
           (i) => i.productId === productId && i.variant === chosenVariant
         );
         if (existingIndex >= 0) {
           const next = [...prev];
-          const updatedQty = Math.min(product.stock, next[existingIndex].quantity + quantity);
-          next[existingIndex] = { ...next[existingIndex], quantity: updatedQty };
+          nextQty = Math.min(product.stock, next[existingIndex].quantity + quantity);
+          next[existingIndex] = { ...next[existingIndex], quantity: nextQty };
           return next;
         }
         return [
           ...prev,
-          { productId, variant: chosenVariant, quantity: Math.min(product.stock, quantity) },
+          { productId, variant: chosenVariant, quantity: nextQty },
         ];
       });
+
+      const supabase = getSupabaseClient();
+      if (supabase && currentCustomerId && isUuid(currentCustomerId) && isUuid(productId)) {
+        void supabase
+          .from("cart_items")
+          .upsert(
+            {
+              user_id: currentCustomerId,
+              product_id: productId,
+              variant: chosenVariant,
+              quantity: nextQty,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id,product_id,variant" }
+          );
+      }
+
       showToast(`${product.name} added to your bag.`);
       if (openDrawer) setCartOpen(true);
     },
-    [products, showToast, updateActiveCart]
+    [products, showToast, updateActiveCart, currentCustomerId]
   );
 
   const removeFromCart = useCallback(
@@ -555,9 +563,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updateActiveCart((prev) =>
         prev.filter((i) => !(i.productId === productId && i.variant === variant))
       );
+      const supabase = getSupabaseClient();
+      if (supabase && currentCustomerId && isUuid(currentCustomerId) && isUuid(productId)) {
+        void supabase
+          .from("cart_items")
+          .delete()
+          .eq("user_id", currentCustomerId)
+          .eq("product_id", productId)
+          .eq("variant", variant);
+      }
       showToast("Item removed from bag.", "info");
     },
-    [showToast, updateActiveCart]
+    [showToast, updateActiveCart, currentCustomerId]
   );
 
   const updateCartQuantity = useCallback(
@@ -568,33 +585,79 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       const maxStock = product ? Math.max(1, product.stock) : 10;
+      const clampedQty = Math.min(maxStock, quantity);
       updateActiveCart((prev) =>
         prev.map((i) =>
           i.productId === productId && i.variant === variant
-            ? { ...i, quantity: Math.min(maxStock, quantity) }
+            ? { ...i, quantity: clampedQty }
             : i
         )
       );
+      const supabase = getSupabaseClient();
+      if (supabase && currentCustomerId && isUuid(currentCustomerId) && isUuid(productId)) {
+        void supabase
+          .from("cart_items")
+          .upsert(
+            {
+              user_id: currentCustomerId,
+              product_id: productId,
+              variant,
+              quantity: clampedQty,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id,product_id,variant" }
+          );
+      }
     },
-    [products, removeFromCart, updateActiveCart]
+    [products, removeFromCart, updateActiveCart, currentCustomerId]
   );
 
-  const clearCart = useCallback(() => updateActiveCart(() => []), [updateActiveCart]);
+  const clearCart = useCallback(() => {
+    updateActiveCart(() => []);
+    const supabase = getSupabaseClient();
+    if (supabase && currentCustomerId && isUuid(currentCustomerId)) {
+      void supabase.from("cart_items").delete().eq("user_id", currentCustomerId);
+    }
+  }, [updateActiveCart, currentCustomerId]);
 
   // Wishlist actions
   const toggleWishlist = useCallback(
     (productId: string) => {
       const product = products.find((p) => p.id === productId);
+      const alreadySaved = wishlist.includes(productId);
       updateActiveWishlist((prev) => {
         if (prev.includes(productId)) {
-          if (product) showToast(`${product.name} removed from wishlist.`, "info");
           return prev.filter((id) => id !== productId);
         }
-        if (product) showToast(`${product.name} saved to wishlist.`);
         return [...prev, productId];
       });
+      if (product) {
+        showToast(
+          alreadySaved
+            ? `${product.name} removed from wishlist.`
+            : `${product.name} saved to wishlist.`,
+          alreadySaved ? "info" : "success"
+        );
+      }
+      const supabase = getSupabaseClient();
+      if (supabase && currentCustomerId && isUuid(currentCustomerId) && isUuid(productId)) {
+        if (alreadySaved) {
+          void supabase
+            .from("wishlist_items")
+            .delete()
+            .eq("user_id", currentCustomerId)
+            .eq("product_id", productId);
+        } else {
+          void supabase
+            .from("wishlist_items")
+            .upsert(
+              { user_id: currentCustomerId, product_id: productId },
+              { onConflict: "user_id,product_id" }
+            );
+        }
+      }
     },
-    [products, showToast, updateActiveWishlist]
+    [products, wishlist, showToast, updateActiveWishlist, currentCustomerId]
   );
 
   const isInWishlist = useCallback((productId: string) => wishlist.includes(productId), [wishlist]);
@@ -603,8 +666,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (productId: string) => {
       addToCart(productId, undefined, 1, true);
       updateActiveWishlist((prev) => prev.filter((id) => id !== productId));
+      const supabase = getSupabaseClient();
+      if (supabase && currentCustomerId && isUuid(currentCustomerId) && isUuid(productId)) {
+        void supabase
+          .from("wishlist_items")
+          .delete()
+          .eq("user_id", currentCustomerId)
+          .eq("product_id", productId);
+      }
     },
-    [addToCart, updateActiveWishlist]
+    [addToCart, updateActiveWishlist, currentCustomerId]
   );
 
   // Place demo order
@@ -664,6 +735,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       setOrders((prev) => [order, ...prev]);
       updateActiveCart(() => []);
+
+      const supabase = getSupabaseClient();
+      if (supabase && currentCustomerId && isUuid(currentCustomerId)) {
+        void (async () => {
+          const { error: orderErr } = await supabase.from("orders").insert({
+            id: order.id,
+            user_id: currentCustomerId,
+            customer_name: customerInfo.fullName,
+            customer_email: customerInfo.email,
+            customer_phone: customerInfo.phone,
+            address_line1: customerInfo.addressLine1,
+            street: customerInfo.street,
+            city: customerInfo.city,
+            state: customerInfo.state,
+            pin_code: customerInfo.pinCode,
+            subtotal,
+            delivery_charge: deliveryCharge,
+            total,
+            payment_method: paymentMethod,
+            status: "Confirmed",
+            notes: notes || "",
+          });
+          if (!orderErr) {
+            await supabase.from("order_items").insert(
+              orderItems.map((oi) => ({
+                order_id: order.id,
+                product_id: isUuid(oi.productId) ? oi.productId : null,
+                name: oi.name,
+                image_url: oi.image,
+                variant: oi.variant,
+                price: oi.price,
+                quantity: oi.quantity,
+              }))
+            );
+            await supabase.from("cart_items").delete().eq("user_id", currentCustomerId);
+          } else {
+            showToast(`Order saved locally; DB sync error: ${orderErr.message}`, "error");
+          }
+        })();
+      }
+
       showToast(`Order ${order.id} confirmed!`);
       return { ok: true, order };
     },
@@ -839,13 +951,52 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addCustomerAddress = useCallback(
     (address: Omit<Address, "id">) => {
       if (!currentCustomerId) return;
-      const newAddress: Address = { ...address, id: `addr-${Date.now()}` };
+      const tempId = `addr-${Date.now()}`;
+      const newAddress: Address = { ...address, id: tempId };
       setCustomers((prev) =>
         prev.map((c) =>
           c.id === currentCustomerId ? { ...c, addresses: [newAddress, ...c.addresses] } : c
         )
       );
-      showToast("Demo address saved.");
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(currentCustomerId)) {
+        void supabase
+          .from("addresses")
+          .insert({
+            user_id: currentCustomerId,
+            label: address.label,
+            full_name: address.fullName,
+            phone: address.phone,
+            address_line1: address.addressLine1,
+            street: address.street,
+            city: address.city,
+            state: address.state,
+            pin_code: address.pinCode,
+          })
+          .select("id")
+          .single()
+          .then(({ data, error }) => {
+            if (error) {
+              showToast(`Could not save address to database: ${error.message}`, "error");
+              return;
+            }
+            if (data?.id) {
+              setCustomers((prev) =>
+                prev.map((c) =>
+                  c.id === currentCustomerId
+                    ? {
+                        ...c,
+                        addresses: c.addresses.map((a) =>
+                          a.id === tempId ? { ...a, id: String(data.id) } : a
+                        ),
+                      }
+                    : c
+                )
+              );
+            }
+          });
+      }
+      showToast("Address saved.");
     },
     [currentCustomerId, showToast]
   );
@@ -860,6 +1011,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             : c
         )
       );
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(addressId)) {
+        void supabase.from("addresses").delete().eq("id", addressId);
+      }
       showToast("Address removed.", "info");
     },
     [currentCustomerId, showToast]
@@ -913,20 +1068,61 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     showToast("Signed out of Admin Dashboard.", "info");
   }, [showToast]);
 
-  // Admin product CRUD
+  // Admin product CRUD (synced directly to Supabase public.products)
   const addProduct = useCallback(
     (productData: Omit<Product, "id" | "slug" | "createdAt">) => {
-      const id = `va-${Math.floor(100 + Math.random() * 900)}${Date.now().toString().slice(-2)}`;
+      const tempId = `va-${Math.floor(100 + Math.random() * 900)}${Date.now().toString().slice(-2)}`;
+      const slug = `${slugify(productData.name) || tempId}-${Date.now().toString().slice(-4)}`;
       const newProduct: Product = {
         ...productData,
-        id,
-        slug: slugify(productData.name) || id,
+        id: tempId,
+        slug,
         createdAt: new Date().toISOString(),
       };
       setProducts((prev) => [newProduct, ...prev]);
+
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        const cat = categories.find((c) => c.name === productData.category);
+        const col = collections.find((c) => c.title === productData.collection);
+        void supabase
+          .from("products")
+          .insert({
+            name: productData.name,
+            slug,
+            category_id: cat && isUuid(cat.id) ? cat.id : null,
+            collection_id: col && isUuid(col.id) ? col.id : null,
+            price: productData.price,
+            previous_price: productData.previousPrice ?? null,
+            short_description: productData.shortDescription,
+            description: productData.description,
+            images: productData.images,
+            variants: productData.variants,
+            specs: productData.specs,
+            care_instructions: productData.careInstructions,
+            stock: productData.stock,
+            is_bestseller: Boolean(productData.isBestseller),
+            is_new_arrival: Boolean(productData.isNewArrival),
+            published: Boolean(productData.published),
+          })
+          .select("*")
+          .single()
+          .then(({ data, error }) => {
+            if (error) {
+              showToast(`Supabase product insert error: ${error.message}`, "error");
+              return;
+            }
+            if (data) {
+              const catMap = new Map(categories.map((c) => [c.id, c.name]));
+              const colMap = new Map(collections.map((c) => [c.id, c.title]));
+              const real = mapDbProduct(data as Record<string, unknown>, catMap, colMap);
+              setProducts((prev) => prev.map((p) => (p.id === tempId ? real : p)));
+            }
+          });
+      }
       showToast(`Product "${newProduct.name}" added to catalogue.`);
     },
-    [showToast]
+    [showToast, categories, collections]
   );
 
   const updateProduct = useCallback(
@@ -938,9 +1134,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             : p
         )
       );
+
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(id)) {
+        const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+        if (updates.name !== undefined) {
+          payload.name = updates.name;
+          payload.slug = slugify(updates.name);
+        }
+        if (updates.category !== undefined) {
+          const cat = categories.find((c) => c.name === updates.category);
+          payload.category_id = cat && isUuid(cat.id) ? cat.id : null;
+        }
+        if (updates.collection !== undefined) {
+          const col = collections.find((c) => c.title === updates.collection);
+          payload.collection_id = col && isUuid(col.id) ? col.id : null;
+        }
+        if (updates.price !== undefined) payload.price = updates.price;
+        if (updates.previousPrice !== undefined) payload.previous_price = updates.previousPrice ?? null;
+        if (updates.shortDescription !== undefined) payload.short_description = updates.shortDescription;
+        if (updates.description !== undefined) payload.description = updates.description;
+        if (updates.images !== undefined) payload.images = updates.images;
+        if (updates.variants !== undefined) payload.variants = updates.variants;
+        if (updates.specs !== undefined) payload.specs = updates.specs;
+        if (updates.careInstructions !== undefined) payload.care_instructions = updates.careInstructions;
+        if (updates.stock !== undefined) payload.stock = updates.stock;
+        if (updates.isBestseller !== undefined) payload.is_bestseller = updates.isBestseller;
+        if (updates.isNewArrival !== undefined) payload.is_new_arrival = updates.isNewArrival;
+        if (updates.published !== undefined) payload.published = updates.published;
+
+        void supabase
+          .from("products")
+          .update(payload)
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) showToast(`Supabase product update error: ${error.message}`, "error");
+          });
+      }
       showToast("Product details updated.");
     },
-    [showToast]
+    [showToast, categories, collections]
   );
 
   const deleteProduct = useCallback(
@@ -960,6 +1193,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         return next;
       });
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(id)) {
+        void supabase
+          .from("products")
+          .delete()
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) showToast(`Supabase delete error: ${error.message}`, "error");
+          });
+      }
       showToast("Product removed from catalogue.", "info");
     },
     [showToast]
@@ -967,26 +1210,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const toggleProductPublished = useCallback(
     (id: string) => {
+      const target = products.find((p) => p.id === id);
+      const nextPublished = target ? !target.published : true;
       setProducts((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, published: !p.published } : p))
+        prev.map((p) => (p.id === id ? { ...p, published: nextPublished } : p))
       );
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(id)) {
+        void supabase
+          .from("products")
+          .update({ published: nextPublished, updated_at: new Date().toISOString() })
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) showToast(`Supabase visibility error: ${error.message}`, "error");
+          });
+      }
       showToast("Product visibility updated.", "info");
     },
-    [showToast]
+    [showToast, products]
   );
 
-  // Admin category CRUD
+  // Admin category CRUD (synced directly to Supabase public.categories)
   const addCategory = useCallback(
     (catData: Omit<Category, "id" | "slug">) => {
-      const newCategory: Category = {
-        ...catData,
-        id: `cat-${Date.now()}`,
-        slug: slugify(catData.name),
-      };
+      const tempId = `cat-${Date.now()}`;
+      const slug = slugify(catData.name);
+      const newCategory: Category = { ...catData, id: tempId, slug };
       setCategories((prev) => [...prev, newCategory]);
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        void supabase
+          .from("categories")
+          .insert({
+            name: catData.name,
+            slug,
+            description: catData.description,
+            image_url: catData.image,
+            sort_order: categories.length,
+          })
+          .select("*")
+          .single()
+          .then(({ data, error }) => {
+            if (error) {
+              showToast(`Supabase category insert error: ${error.message}`, "error");
+              return;
+            }
+            if (data) {
+              const real = mapDbCategory(data as Record<string, unknown>);
+              setCategories((prev) => prev.map((c) => (c.id === tempId ? real : c)));
+            }
+          });
+      }
       showToast(`Category "${newCategory.name}" added.`);
     },
-    [showToast]
+    [showToast, categories.length]
   );
 
   const updateCategory = useCallback(
@@ -998,6 +1275,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             : c
         )
       );
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(id)) {
+        const payload: Record<string, unknown> = {};
+        if (updates.name !== undefined) {
+          payload.name = updates.name;
+          payload.slug = slugify(updates.name);
+        }
+        if (updates.description !== undefined) payload.description = updates.description;
+        if (updates.image !== undefined) payload.image_url = updates.image;
+        void supabase
+          .from("categories")
+          .update(payload)
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) showToast(`Supabase category update error: ${error.message}`, "error");
+          });
+      }
       showToast("Category updated.");
     },
     [showToast]
@@ -1006,23 +1300,59 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deleteCategory = useCallback(
     (id: string) => {
       setCategories((prev) => prev.filter((c) => c.id !== id));
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(id)) {
+        void supabase
+          .from("categories")
+          .delete()
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) showToast(`Supabase category delete error: ${error.message}`, "error");
+          });
+      }
       showToast("Category deleted.", "info");
     },
     [showToast]
   );
 
-  // Admin collection CRUD
+  // Admin collection CRUD (synced directly to Supabase public.collections)
   const addCollection = useCallback(
     (colData: Omit<CollectionItem, "id" | "href">) => {
+      const tempId = `col-${Date.now()}`;
+      const slug = slugify(colData.title);
       const newCol: CollectionItem = {
         ...colData,
-        id: `col-${Date.now()}`,
+        id: tempId,
         href: `/shop?collection=${encodeURIComponent(colData.title.trim())}`,
       };
       setCollections((prev) => [...prev, newCol]);
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        void supabase
+          .from("collections")
+          .insert({
+            title: colData.title,
+            slug,
+            subtitle: colData.subtitle,
+            image_url: colData.image,
+            sort_order: collections.length,
+          })
+          .select("*")
+          .single()
+          .then(({ data, error }) => {
+            if (error) {
+              showToast(`Supabase collection insert error: ${error.message}`, "error");
+              return;
+            }
+            if (data) {
+              const real = mapDbCollection(data as Record<string, unknown>);
+              setCollections((prev) => prev.map((c) => (c.id === tempId ? real : c)));
+            }
+          });
+      }
       showToast(`Collection "${newCol.title}" added.`);
     },
-    [showToast]
+    [showToast, collections.length]
   );
 
   const updateCollection = useCallback(
@@ -1040,6 +1370,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             : c
         )
       );
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(id)) {
+        const payload: Record<string, unknown> = {};
+        if (updates.title !== undefined) {
+          payload.title = updates.title;
+          payload.slug = slugify(updates.title);
+        }
+        if (updates.subtitle !== undefined) payload.subtitle = updates.subtitle;
+        if (updates.image !== undefined) payload.image_url = updates.image;
+        void supabase
+          .from("collections")
+          .update(payload)
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) showToast(`Supabase collection update error: ${error.message}`, "error");
+          });
+      }
       showToast("Collection updated.");
     },
     [showToast]
@@ -1048,24 +1395,69 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deleteCollection = useCallback(
     (id: string) => {
       setCollections((prev) => prev.filter((c) => c.id !== id));
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(id)) {
+        void supabase
+          .from("collections")
+          .delete()
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) showToast(`Supabase collection delete error: ${error.message}`, "error");
+          });
+      }
       showToast("Collection deleted.", "info");
     },
     [showToast]
   );
 
-  // Admin hero slide CRUD
+  // Admin hero slide CRUD (synced directly to Supabase public.hero_slides)
   const addHeroSlide = useCallback(
     (slide: Omit<HeroSlide, "id">) => {
-      const created: HeroSlide = { ...slide, id: `hero-${Date.now()}` };
+      const tempId = `hero-${Date.now()}`;
+      const created: HeroSlide = { ...slide, id: tempId };
       setHeroSlides((prev) => [...prev, created]);
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        void supabase
+          .from("hero_slides")
+          .insert({
+            desktop_image_url: slide.desktopSrc,
+            mobile_image_url: slide.mobileSrc || slide.desktopSrc,
+            alt_text: slide.alt,
+            sort_order: heroSlides.length,
+            active: true,
+          })
+          .select("*")
+          .single()
+          .then(({ data, error }) => {
+            if (error) {
+              showToast(`Supabase hero slide insert error: ${error.message}`, "error");
+              return;
+            }
+            if (data) {
+              const real = mapDbHeroSlide(data as Record<string, unknown>);
+              setHeroSlides((prev) => prev.map((s) => (s.id === tempId ? real : s)));
+            }
+          });
+      }
       showToast("Hero slide added.");
     },
-    [showToast]
+    [showToast, heroSlides.length]
   );
 
   const deleteHeroSlide = useCallback(
     (id: string) => {
       setHeroSlides((prev) => prev.filter((s) => s.id !== id));
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(id)) {
+        void supabase
+          .from("hero_slides")
+          .delete()
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) showToast(`Supabase hero delete error: ${error.message}`, "error");
+          });
+      }
       showToast("Hero slide removed.", "info");
     },
     [showToast]
@@ -1080,6 +1472,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const copy = [...prev];
       const [item] = copy.splice(idx, 1);
       copy.splice(targetIdx, 0, item);
+
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        copy.forEach((slide, orderIdx) => {
+          if (isUuid(slide.id)) {
+            void supabase
+              .from("hero_slides")
+              .update({ sort_order: orderIdx })
+              .eq("id", slide.id);
+          }
+        });
+      }
       return copy;
     });
   }, []);
