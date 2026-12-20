@@ -228,52 +228,69 @@ alter table public.order_items enable row level security;
 alter table public.contact_enquiries enable row level security;
 
 -- PROFILES: users read/update only their own profile (cannot escalate role!); admins read all
+drop policy if exists "Users can view own profile" on public.profiles;
 create policy "Users can view own profile" on public.profiles
   for select using (auth.uid() = id or public.is_admin());
 
+drop policy if exists "Users can update own profile safely" on public.profiles;
 create policy "Users can update own profile safely" on public.profiles
   for update using (auth.uid() = id)
   with check (auth.uid() = id and role = (select role from public.profiles where id = auth.uid()));
 
 -- PUBLIC CATALOGUE: anyone can read; only admins can insert/update/delete
+drop policy if exists "Public read categories" on public.categories;
 create policy "Public read categories" on public.categories for select using (true);
+drop policy if exists "Admin manage categories" on public.categories;
 create policy "Admin manage categories" on public.categories for all using (public.is_admin()) with check (public.is_admin());
 
+drop policy if exists "Public read collections" on public.collections;
 create policy "Public read collections" on public.collections for select using (true);
+drop policy if exists "Admin manage collections" on public.collections;
 create policy "Admin manage collections" on public.collections for all using (public.is_admin()) with check (public.is_admin());
 
+drop policy if exists "Public read active hero slides" on public.hero_slides;
 create policy "Public read active hero slides" on public.hero_slides for select using (active = true or public.is_admin());
+drop policy if exists "Admin manage hero slides" on public.hero_slides;
 create policy "Admin manage hero slides" on public.hero_slides for all using (public.is_admin()) with check (public.is_admin());
 
+drop policy if exists "Public read published products" on public.products;
 create policy "Public read published products" on public.products for select using (published = true or public.is_admin());
+drop policy if exists "Admin manage products" on public.products;
 create policy "Admin manage products" on public.products for all using (public.is_admin()) with check (public.is_admin());
 
 -- ADDRESSES: strictly owner only
+drop policy if exists "Users manage own addresses" on public.addresses;
 create policy "Users manage own addresses" on public.addresses
   for all using (auth.uid() = user_id or public.is_admin())
   with check (auth.uid() = user_id);
 
 -- CART: strictly owner only (persists across logout/login automatically!)
+drop policy if exists "Users manage own cart" on public.cart_items;
 create policy "Users manage own cart" on public.cart_items
   for all using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
 -- WISHLIST: strictly owner only (persists across logout/login automatically!)
+drop policy if exists "Users manage own wishlist" on public.wishlist_items;
 create policy "Users manage own wishlist" on public.wishlist_items
   for all using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
 -- ORDERS: users view & create only their own orders; admins view & update all
+drop policy if exists "Users read own orders" on public.orders;
 create policy "Users read own orders" on public.orders
   for select using (auth.uid() = user_id or public.is_admin());
 
+drop policy if exists "Users create own orders" on public.orders;
 create policy "Users create own orders" on public.orders
   for insert with check (auth.uid() = user_id);
 
+drop policy if exists "Admin update orders" on public.orders;
 create policy "Admin update orders" on public.orders
   for update using (public.is_admin()) with check (public.is_admin());
 
 -- ORDER ITEMS: accessible only if parent order belongs to user or user is admin
+drop policy if exists "Users read own order items" on public.order_items;
 create policy "Users read own order items" on public.order_items
   for select using (
     public.is_admin() or exists (
@@ -281,6 +298,7 @@ create policy "Users read own order items" on public.order_items
     )
   );
 
+drop policy if exists "Users insert own order items" on public.order_items;
 create policy "Users insert own order items" on public.order_items
   for insert with check (
     exists (
@@ -289,12 +307,15 @@ create policy "Users insert own order items" on public.order_items
   );
 
 -- CONTACT ENQUIRIES: anyone can submit; only admins can read or delete
+drop policy if exists "Anyone can submit enquiry" on public.contact_enquiries;
 create policy "Anyone can submit enquiry" on public.contact_enquiries
   for insert with check (true);
 
+drop policy if exists "Admin read enquiries" on public.contact_enquiries;
 create policy "Admin read enquiries" on public.contact_enquiries
   for select using (public.is_admin());
 
+drop policy if exists "Admin delete enquiries" on public.contact_enquiries;
 create policy "Admin delete enquiries" on public.contact_enquiries
   for delete using (public.is_admin());
 
@@ -305,20 +326,22 @@ insert into storage.buckets (id, name, public)
 values ('velora-media', 'velora-media', true)
 on conflict (id) do nothing;
 
+drop policy if exists "Public read velora media" on storage.objects;
 create policy "Public read velora media"
   on storage.objects for select
   using (bucket_id = 'velora-media');
 
+drop policy if exists "Admin upload velora media" on storage.objects;
 create policy "Admin upload velora media"
   on storage.objects for insert
   with check (bucket_id = 'velora-media' and public.is_admin());
 
+drop policy if exists "Admin delete velora media" on storage.objects;
 create policy "Admin delete velora media"
   on storage.objects for delete
   using (bucket_id = 'velora-media' and public.is_admin());
 
 -- =====================================================================
--- 9. PROMOTE YOUR FIRST ADMIN ACCOUNT (Run AFTER you sign up in the app!)
--- Replace 'your-admin-email@gmail.com' with your real email:
+-- 9. PROMOTE YOUR ADMIN ACCOUNT (Run AFTER signing up in the app!)
 -- =====================================================================
--- update public.profiles set role = 'admin' where email = 'your-admin-email@gmail.com';
+-- update public.profiles set role = 'admin' where email = 'veloraofficial@admin.in';

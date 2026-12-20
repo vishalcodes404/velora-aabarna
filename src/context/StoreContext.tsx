@@ -763,15 +763,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [currentCustomerId, showToast]
   );
 
-  // Admin auth (Demo only)
+  // Admin auth
   const loginAdmin = useCallback(
     (email: string, password: string) => {
       if (
-        email.trim().toLowerCase() === "admin@velora.demo" &&
-        password === "velora2026"
+        email.trim().toLowerCase() === "veloraofficial@admin.in" &&
+        password === "Velora@112233"
       ) {
         setIsAdminAuthenticated(true);
-        showToast("Signed in to Velora Aabarna Demo Admin.");
+        showToast("Signed in to Velora Aabarna Admin.");
         return true;
       }
       return false;

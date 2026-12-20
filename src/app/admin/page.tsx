@@ -92,8 +92,8 @@ export default function AdminPage() {
   } = useStore();
 
   // Admin Login State
-  const [loginEmail, setLoginEmail] = useState("admin@velora.demo");
-  const [loginPassword, setLoginPassword] = useState("velora2026");
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
 
   // Dashboard UI State
@@ -305,7 +305,7 @@ export default function AdminPage() {
     setLoginError("");
     const ok = loginAdmin(loginEmail, loginPassword);
     if (!ok) {
-      setLoginError("Invalid demo admin credentials. Use admin@velora.demo / velora2026");
+      setLoginError("Invalid admin email or password.");
     }
   };
 
@@ -318,11 +318,11 @@ export default function AdminPage() {
               <img src="/images/velora-logo.jpg" alt="Velora Aabarna" className="h-full w-full object-cover" />
             </div>
             <p className="text-[10px] uppercase tracking-[0.28em] text-[#9E7E3E]">
-              Demo-Only Access
+              Restricted Access
             </p>
             <h1 className="mt-1 font-serif text-3xl text-[#073D35]">Admin Console</h1>
             <p className="mt-2 text-xs text-[#81786B]">
-              Simulated LocalStorage authentication for client presentation — not production security.
+              Sign in with your administrator credentials to manage Velora Aabarna.
             </p>
           </div>
 
@@ -356,15 +356,9 @@ export default function AdminPage() {
               type="submit"
               className="w-full bg-[#073D35] py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] hover:bg-[#102A25]"
             >
-              Sign In to Demo Admin
+              Sign In
             </button>
           </form>
-
-          <div className="mt-6 border border-[#C5A15B]/40 bg-[#EEE7D8]/70 p-3.5 text-xs text-[#24231F]">
-            <p className="font-medium text-[#073D35]">Demo Credentials (Pre-filled):</p>
-            <p className="mt-1">Email: <code>admin@velora.demo</code></p>
-            <p>Password: <code>velora2026</code></p>
-          </div>
 
           <Link
             href="/"
