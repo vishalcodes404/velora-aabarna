@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-const SESSION_KEY = "velora_aabarna_intro_seen_v1";
-
 const PARTICLES = [
   { left: "12%", top: "24%", size: 3, delay: "0.2s", duration: "4.6s" },
   { left: "24%", top: "68%", size: 2, delay: "0.8s", duration: "5.2s" },
@@ -19,7 +17,27 @@ const PARTICLES = [
   { left: "52%", top: "86%", size: 2.5, delay: "1.0s", duration: "4.7s" },
 ];
 
-function preloadImage(src: string): Promise<void> {
+function waitForImageElement(img: HTMLImageElement): Promise<void> {
+  if (img.complete && img.naturalWidth > 0) {
+    if (typeof img.decode === "function") {
+      return img.decode().catch(() => {});
+    }
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const done = () => {
+      if (typeof img.decode === "function") {
+        img.decode().then(resolve).catch(resolve);
+      } else {
+        resolve();
+      }
+    };
+    img.addEventListener("load", done, { once: true });
+    img.addEventListener("error", () => resolve(), { once: true });
+  });
+}
+
+function preloadSrc(src: string): Promise<void> {
   return new Promise((resolve) => {
     const img = new window.Image();
     img.onload = () => {
@@ -35,38 +53,17 @@ function preloadImage(src: string): Promise<void> {
 }
 
 export default function CinematicIntro() {
-  const [visible, setVisible] = useState(false);
+  // Start visible on every full page load / browser refresh (never flashes half-loaded page).
+  // Stays unmounted across in-app client-side <Link> navigations.
+  const [visible, setVisible] = useState(true);
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
-    try {
-      const seen = window.sessionStorage.getItem(SESSION_KEY);
-      if (seen) return;
-
-      const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (prefersReduced) {
-        window.sessionStorage.setItem(SESSION_KEY, "1");
-        return;
-      }
-
-      setVisible(true);
-    } catch {
-      setVisible(false);
-    }
-  }, []);
-
-  // Hold the intro for at least 4.5s AND until the full page + key images finish loading
-  useEffect(() => {
     if (!visible) return;
 
-    try {
-      window.sessionStorage.setItem(SESSION_KEY, "1");
-    } catch {
-      // Ignore storage errors
-    }
-
     let cancelled = false;
-    let minTimeDone = false;
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let minTimeDone = prefersReduced;
     let assetsDone = false;
     let hasExited = false;
 
@@ -77,28 +74,34 @@ export default function CinematicIntro() {
       setExiting(true);
       window.setTimeout(() => {
         if (!cancelled) setVisible(false);
-      }, 700);
+      }, prefersReduced ? 150 : 700);
     };
 
-    // 1. Minimum 4.5s cinematic reveal
-    const minTimer = window.setTimeout(() => {
-      minTimeDone = true;
-      triggerExit();
-    }, 4500);
+    // 1. Minimum cinematic reveal duration (4.2s on normal motion)
+    const minTimer = prefersReduced
+      ? null
+      : window.setTimeout(() => {
+          minTimeDone = true;
+          triggerExit();
+        }, 4200);
 
-    // 2. Safety cap (12s max) so intro never blocks indefinitely on failed network
+    // 2. Safety cap (20s max) so intro never blocks indefinitely on stalled network
     const maxTimer = window.setTimeout(() => {
       minTimeDone = true;
       assetsDone = true;
       triggerExit();
-    }, 12000);
+    }, 20000);
 
-    // 3. Wait for full document load + all visible <img> elements + critical hero/logo images
-    const waitForPageLoad = async () => {
+    // 3. Wait for full page load + fonts + all visible images
+    const waitForFullSite = async () => {
       if (document.readyState !== "complete") {
         await new Promise<void>((resolve) => {
           window.addEventListener("load", () => resolve(), { once: true });
         });
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready.catch(() => {});
       }
 
       const criticalSrcs = [
@@ -106,22 +109,22 @@ export default function CinematicIntro() {
         "/images/hero-campaign.jpg",
         "/images/collection-bridal.jpg",
       ];
-      const domImgs = Array.from(document.querySelectorAll("img"))
-        .map((el) => el.getAttribute("src"))
-        .filter((s): s is string => Boolean(s));
+      const domImgs = Array.from(document.querySelectorAll("img"));
 
-      const uniqueSrcs = Array.from(new Set([...criticalSrcs, ...domImgs])).slice(0, 12);
-      await Promise.all(uniqueSrcs.map(preloadImage));
+      await Promise.all([
+        ...criticalSrcs.map(preloadSrc),
+        ...domImgs.map(waitForImageElement),
+      ]);
 
       assetsDone = true;
       triggerExit();
     };
 
-    waitForPageLoad();
+    waitForFullSite();
 
     return () => {
       cancelled = true;
-      window.clearTimeout(minTimer);
+      if (minTimer !== null) window.clearTimeout(minTimer);
       window.clearTimeout(maxTimer);
     };
   }, [visible]);
@@ -184,10 +187,6 @@ export default function CinematicIntro() {
             loading="eager"
             decoding="sync"
             className="h-full w-full object-cover"
-            onError={() => {
-              setExiting(true);
-              window.setTimeout(() => setVisible(false), 300);
-            }}
           />
           {/* Subtle golden light sweep */}
           <div
