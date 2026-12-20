@@ -138,7 +138,14 @@ export default function Footer() {
                 <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#C5A15B]" />
                 <div>
                   <p>WhatsApp Concierge</p>
-                  <p className="text-xs text-[#EEE7D8]/60">Available for styling &amp; orders</p>
+                  <a
+                    href="https://wa.me/918072732385"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-[#DCC082] transition hover:underline"
+                  >
+                    +91 8072 732 385
+                  </a>
                 </div>
               </li>
               <li className="flex items-start gap-3">
