@@ -31,6 +31,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${cormorant.variable} ${inter.variable}`}>
+      <head>
+        <link rel="preload" as="image" href="/images/velora-logo.jpg" fetchPriority="high" />
+        <link rel="preload" as="image" href="/images/hero-campaign.jpg" fetchPriority="high" />
+      </head>
       <body className="min-h-screen bg-[#F8F5EE] font-sans text-[#24231F] antialiased">
         <StoreProvider>
           <StorefrontShell>{children}</StorefrontShell>

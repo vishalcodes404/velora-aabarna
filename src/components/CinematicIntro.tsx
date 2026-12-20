@@ -17,26 +17,6 @@ const PARTICLES = [
   { left: "52%", top: "86%", size: 2.5, delay: "1.0s", duration: "4.7s" },
 ];
 
-function waitForImageElement(img: HTMLImageElement): Promise<void> {
-  if (img.complete && img.naturalWidth > 0) {
-    if (typeof img.decode === "function") {
-      return img.decode().catch(() => {});
-    }
-    return Promise.resolve();
-  }
-  return new Promise((resolve) => {
-    const done = () => {
-      if (typeof img.decode === "function") {
-        img.decode().then(resolve).catch(resolve);
-      } else {
-        resolve();
-      }
-    };
-    img.addEventListener("load", done, { once: true });
-    img.addEventListener("error", () => resolve(), { once: true });
-  });
-}
-
 function preloadSrc(src: string): Promise<void> {
   return new Promise((resolve) => {
     const img = new window.Image();
@@ -77,22 +57,22 @@ export default function CinematicIntro() {
       }, prefersReduced ? 150 : 700);
     };
 
-    // 1. Minimum cinematic reveal duration (4.2s on normal motion)
+    // 1. Minimum cinematic reveal duration (3.8s on normal motion)
     const minTimer = prefersReduced
       ? null
       : window.setTimeout(() => {
           minTimeDone = true;
           triggerExit();
-        }, 4200);
+        }, 3800);
 
-    // 2. Safety cap (20s max) so intro never blocks indefinitely on stalled network
+    // 2. Safety cap (10s max) so intro never blocks indefinitely
     const maxTimer = window.setTimeout(() => {
       minTimeDone = true;
       assetsDone = true;
       triggerExit();
-    }, 20000);
+    }, 10000);
 
-    // 3. Wait for full page load + fonts + all visible images
+    // 3. Wait for full page load + critical above-the-fold images (logo & hero)
     const waitForFullSite = async () => {
       if (document.readyState !== "complete") {
         await new Promise<void>((resolve) => {
@@ -104,16 +84,9 @@ export default function CinematicIntro() {
         await document.fonts.ready.catch(() => {});
       }
 
-      const criticalSrcs = [
-        "/images/velora-logo.jpg",
-        "/images/hero-campaign.jpg",
-        "/images/collection-bridal.jpg",
-      ];
-      const domImgs = Array.from(document.querySelectorAll("img"));
-
       await Promise.all([
-        ...criticalSrcs.map(preloadSrc),
-        ...domImgs.map(waitForImageElement),
+        preloadSrc("/images/velora-logo.jpg"),
+        preloadSrc("/images/hero-campaign.jpg"),
       ]);
 
       assetsDone = true;
