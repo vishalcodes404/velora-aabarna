@@ -24,7 +24,7 @@ const NAV_LINKS = [
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { cartCount, wishlist, setCartOpen, isHydrated } = useStore();
+  const { cartCount, wishlist, setCartOpen, isHydrated, currentCustomer } = useStore();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -244,10 +244,10 @@ export default function Navbar() {
                 Account
               </Link>
               <Link
-                href="/orders"
+                href="/account"
                 className="bg-[#073D35] px-4 py-2.5 text-center text-xs uppercase tracking-[0.15em] text-[#F8F5EE]"
               >
-                Orders
+                {currentCustomer ? "Profile" : "Sign In"}
               </Link>
             </div>
           </div>

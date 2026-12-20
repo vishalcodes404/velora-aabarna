@@ -6,7 +6,6 @@ import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { InstagramIcon } from "@/components/InstagramIcon";
 import { useStore } from "@/context/StoreContext";
 import {
-  EDITORIAL_COLLECTIONS,
   INSTAGRAM_GALLERY,
   SAMPLE_TESTIMONIALS,
 } from "@/data/mockData";
@@ -14,39 +13,19 @@ import ProductCard from "@/components/ProductCard";
 
 const INSTAGRAM_URL = "https://www.instagram.com/velora.aabarnaofficial/";
 
-const HERO_SLIDES = [
-  {
-    desktopSrc: "/images/hero-campaign.jpg",
-    mobileSrc: "/images/collection-bridal.jpg",
-    alt: "Velora Aabarna luxury traditional Indian antique gold jewellery campaign",
-  },
-  {
-    desktopSrc: "/images/collection-temple.jpg",
-    mobileSrc: "/images/prod-necklace-1.jpg",
-    alt: "Velora Aabarna matte antique gold temple jewellery showcase",
-  },
-  {
-    desktopSrc: "/images/prod-bangles-1.jpg",
-    mobileSrc: "/images/prod-jhumka-1.jpg",
-    alt: "Velora Aabarna carved antique gold bangles and temple artistry",
-  },
-  {
-    desktopSrc: "/images/collection-everyday.jpg",
-    mobileSrc: "/images/about-editorial.jpg",
-    alt: "Velora Aabarna contemporary gold chains and pearl elegance",
-  },
-];
-
 export default function HomePage() {
-  const { products, categories } = useStore();
+  const { products, categories, collections, heroSlides } = useStore();
   const [heroIndex, setHeroIndex] = useState(0);
 
   useEffect(() => {
+    if (heroSlides.length <= 1) return;
     const timer = window.setInterval(() => {
-      setHeroIndex((prev) => (prev + 1) % HERO_SLIDES.length);
+      setHeroIndex((prev) => (prev + 1) % heroSlides.length);
     }, 4500);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [heroSlides.length]);
+
+  const safeHeroIndex = heroSlides.length > 0 ? heroIndex % heroSlides.length : 0;
 
   const publishedProducts = products.filter((p) => p.published);
   const bestsellers = publishedProducts.filter((p) => p.isBestseller).slice(0, 4);
@@ -62,24 +41,36 @@ export default function HomePage() {
       >
         <div
           className="flex h-full w-full transition-transform duration-700 ease-out"
-          style={{ transform: `translateX(-${heroIndex * 100}%)` }}
+          style={{ transform: `translateX(-${safeHeroIndex * 100}%)` }}
         >
-          {HERO_SLIDES.map((slide, idx) => (
-            <div key={slide.desktopSrc} className="relative h-full w-full shrink-0">
-              <img
-                src={slide.desktopSrc}
-                alt={slide.alt}
-                loading={idx === 0 ? "eager" : "lazy"}
-                className="hidden h-full w-full object-cover object-center md:block"
-              />
-              <img
-                src={slide.mobileSrc}
-                alt={slide.alt}
-                loading={idx === 0 ? "eager" : "lazy"}
-                className="block h-full w-full object-cover object-center md:hidden"
-              />
-            </div>
-          ))}
+          {heroSlides.map((slide, idx) => {
+            const isWideLandscape = slide.desktopSrc.includes("hero-campaign");
+            return (
+              <div key={slide.id} className="relative h-full w-full shrink-0 overflow-hidden bg-[#04211c]">
+                {/* Ambient blurred backdrop so uncropped full images blend seamlessly */}
+                <img
+                  src={slide.desktopSrc}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl"
+                />
+                <img
+                  src={slide.desktopSrc}
+                  alt={slide.alt}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                  className={`relative z-0 hidden h-full w-full md:block ${
+                    isWideLandscape ? "object-cover object-center" : "object-contain object-center"
+                  }`}
+                />
+                <img
+                  src={slide.mobileSrc || slide.desktopSrc}
+                  alt={slide.alt}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                  className="relative z-0 block h-full w-full object-contain object-center md:hidden"
+                />
+              </div>
+            );
+          })}
         </div>
 
         {/* Bottom-Left Logo + Brand Name + Explore Button Below */}
@@ -115,40 +106,44 @@ export default function HomePage() {
         </div>
 
         {/* Previous / Next Controls */}
-        <button
-          type="button"
-          onClick={() =>
-            setHeroIndex((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
-          }
-          aria-label="Previous hero image"
-          className="absolute left-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F8F5EE]/35 bg-[#04211c]/45 text-[#F8F5EE] backdrop-blur-sm transition hover:bg-[#073D35] sm:left-6 sm:h-11 sm:w-11"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setHeroIndex((prev) => (prev + 1) % HERO_SLIDES.length)}
-          aria-label="Next hero image"
-          className="absolute right-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F8F5EE]/35 bg-[#04211c]/45 text-[#F8F5EE] backdrop-blur-sm transition hover:bg-[#073D35] sm:right-6 sm:h-11 sm:w-11"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
-
-        {/* Slide Indicator Dots */}
-        <div className="absolute bottom-6 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-2.5 rounded-full bg-[#04211c]/45 px-3.5 py-2 backdrop-blur-sm sm:flex">
-          {HERO_SLIDES.map((slide, idx) => (
+        {heroSlides.length > 1 && (
+          <>
             <button
-              key={slide.desktopSrc}
               type="button"
-              onClick={() => setHeroIndex(idx)}
-              aria-label={`View hero slide ${idx + 1}`}
-              className={`h-2 rounded-full transition-all duration-300 ${
-                heroIndex === idx ? "w-7 bg-[#C5A15B]" : "w-2 bg-[#F8F5EE]/60 hover:bg-[#F8F5EE]"
-              }`}
-            />
-          ))}
-        </div>
+              onClick={() =>
+                setHeroIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
+              }
+              aria-label="Previous hero image"
+              className="absolute left-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F8F5EE]/35 bg-[#04211c]/45 text-[#F8F5EE] backdrop-blur-sm transition hover:bg-[#073D35] sm:left-6 sm:h-11 sm:w-11"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHeroIndex((prev) => (prev + 1) % heroSlides.length)}
+              aria-label="Next hero image"
+              className="absolute right-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F8F5EE]/35 bg-[#04211c]/45 text-[#F8F5EE] backdrop-blur-sm transition hover:bg-[#073D35] sm:right-6 sm:h-11 sm:w-11"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+
+            {/* Slide Indicator Dots */}
+            <div className="absolute bottom-6 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-2.5 rounded-full bg-[#04211c]/45 px-3.5 py-2 backdrop-blur-sm sm:flex">
+              {heroSlides.map((slide, idx) => (
+                <button
+                  key={slide.id}
+                  type="button"
+                  onClick={() => setHeroIndex(idx)}
+                  aria-label={`View hero slide ${idx + 1}`}
+                  className={`h-2 rounded-full transition-all duration-300 ${
+                    safeHeroIndex === idx ? "w-7 bg-[#C5A15B]" : "w-2 bg-[#F8F5EE]/60 hover:bg-[#F8F5EE]"
+                  }`}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </section>
 
       {/* 2. NEW ARRIVALS */}
@@ -267,7 +262,7 @@ export default function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {EDITORIAL_COLLECTIONS.map((col) => (
+            {collections.map((col) => (
               <Link
                 key={col.id}
                 href={col.href}

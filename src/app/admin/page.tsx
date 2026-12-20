@@ -4,11 +4,16 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   FolderTree,
+  Image as ImageIcon,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquare,
   Package,
   Pencil,
   Plus,
@@ -23,7 +28,15 @@ import { useStore } from "@/context/StoreContext";
 import { formatDate, formatINR } from "@/lib/format";
 import type { OrderStatus, Product } from "@/types/store";
 
-type AdminTab = "overview" | "products" | "orders" | "categories" | "customers";
+type AdminTab =
+  | "overview"
+  | "products"
+  | "orders"
+  | "categories"
+  | "collections"
+  | "hero"
+  | "enquiries"
+  | "customers";
 
 const ORDER_STATUSES: OrderStatus[] = [
   "Pending",
@@ -55,6 +68,9 @@ export default function AdminPage() {
     logoutAdmin,
     products,
     categories,
+    collections,
+    heroSlides,
+    contactSubmissions,
     orders,
     customers,
     addProduct,
@@ -64,6 +80,13 @@ export default function AdminPage() {
     addCategory,
     updateCategory,
     deleteCategory,
+    addCollection,
+    updateCollection,
+    deleteCollection,
+    addHeroSlide,
+    deleteHeroSlide,
+    moveHeroSlide,
+    deleteContactSubmission,
     updateOrderStatus,
     resetDemoData,
   } = useStore();
@@ -102,6 +125,29 @@ export default function AdminPage() {
   const [newCatDesc, setNewCatDesc] = useState("");
   const [newCatImg, setNewCatImg] = useState("/images/prod-necklace-1.jpg");
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
+
+  // Collection Form State
+  const [newColTitle, setNewColTitle] = useState("");
+  const [newColSubtitle, setNewColSubtitle] = useState("");
+  const [newColImg, setNewColImg] = useState("/images/collection-bridal.jpg");
+  const [editingColId, setEditingColId] = useState<string | null>(null);
+
+  // Hero Slide Form State
+  const [newHeroImg, setNewHeroImg] = useState("/images/hero-campaign.jpg");
+  const [newHeroAlt, setNewHeroAlt] = useState("");
+
+  const readFileAsDataUrl = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    onLoad: (dataUrl: string) => void
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") onLoad(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const demoRevenue = useMemo(
     () => orders.filter((o) => o.status !== "Cancelled").reduce((sum, o) => sum + o.total, 0),
@@ -375,6 +421,9 @@ export default function AdminPage() {
             { id: "products" as const, label: "Products", icon: Package },
             { id: "orders" as const, label: "Orders", icon: ShoppingBag },
             { id: "categories" as const, label: "Categories", icon: FolderTree },
+            { id: "collections" as const, label: "Collections", icon: Layers },
+            { id: "hero" as const, label: "Hero Slides", icon: ImageIcon },
+            { id: "enquiries" as const, label: `Enquiries (${contactSubmissions.length})`, icon: MessageSquare },
             { id: "customers" as const, label: "Customers", icon: Users },
           ].map(({ id, label, icon: Icon }) => (
             <button
@@ -734,6 +783,22 @@ export default function AdminPage() {
                     </option>
                   ))}
                 </select>
+                <div className="flex items-center gap-3">
+                  <img
+                    src={newCatImg}
+                    alt="Category preview"
+                    className="h-12 w-10 shrink-0 border border-[#DFD6C5] object-cover"
+                  />
+                  <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
+                    Upload Category Image
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => readFileAsDataUrl(e, setNewCatImg)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
                 <div className="flex gap-2">
                   <button
                     type="submit"
@@ -792,6 +857,289 @@ export default function AdminPage() {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* COLLECTIONS */}
+          {activeTab === "collections" && (
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newColTitle.trim()) return;
+                  if (editingColId) {
+                    updateCollection(editingColId, {
+                      title: newColTitle.trim(),
+                      subtitle: newColSubtitle.trim(),
+                      image: newColImg,
+                    });
+                    setEditingColId(null);
+                  } else {
+                    addCollection({
+                      title: newColTitle.trim(),
+                      subtitle: newColSubtitle.trim() || "Curated luxury jewellery edit.",
+                      image: newColImg,
+                    });
+                  }
+                  setNewColTitle("");
+                  setNewColSubtitle("");
+                }}
+                className="h-fit space-y-4 border border-[#DFD6C5] bg-white p-6"
+              >
+                <h2 className="font-serif text-xl text-[#073D35]">
+                  {editingColId ? "Edit Collection" : "Add Collection"}
+                </h2>
+                <input
+                  placeholder="Collection Title *"
+                  value={newColTitle}
+                  onChange={(e) => setNewColTitle(e.target.value)}
+                  required
+                  className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
+                />
+                <textarea
+                  placeholder="Subtitle / Description"
+                  rows={3}
+                  value={newColSubtitle}
+                  onChange={(e) => setNewColSubtitle(e.target.value)}
+                  className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
+                />
+                <select
+                  value={newColImg}
+                  onChange={(e) => setNewColImg(e.target.value)}
+                  className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
+                >
+                  {GALLERY_IMAGE_OPTIONS.map((img) => (
+                    <option key={img.value} value={img.value}>
+                      Cover: {img.label}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-3">
+                  <img
+                    src={newColImg}
+                    alt="Collection cover preview"
+                    className="h-14 w-12 shrink-0 border border-[#DFD6C5] object-cover"
+                  />
+                  <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
+                    Upload Cover Image
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => readFileAsDataUrl(e, setNewColImg)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="flex-1 bg-[#073D35] py-2.5 text-xs uppercase tracking-[0.16em] text-[#F8F5EE]"
+                  >
+                    {editingColId ? "Update Collection" : "Add Collection"}
+                  </button>
+                  {editingColId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingColId(null);
+                        setNewColTitle("");
+                        setNewColSubtitle("");
+                      }}
+                      className="border border-[#DFD6C5] px-3 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-2">
+                {collections.map((col) => (
+                  <div
+                    key={col.id}
+                    className="flex items-start gap-4 border border-[#DFD6C5] bg-white p-4"
+                  >
+                    <img src={col.image} alt={col.title} className="h-24 w-20 object-cover" />
+                    <div className="flex-1">
+                      <h3 className="font-serif text-lg text-[#073D35]">{col.title}</h3>
+                      <p className="mt-1 text-xs text-[#81786B]">{col.subtitle}</p>
+                      <div className="mt-3 flex gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingColId(col.id);
+                            setNewColTitle(col.title);
+                            setNewColSubtitle(col.subtitle);
+                            setNewColImg(col.image);
+                          }}
+                          className="text-[11px] uppercase tracking-[0.12em] text-[#073D35] underline"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteCollection(col.id)}
+                          className="text-[11px] uppercase tracking-[0.12em] text-red-700 underline"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* HERO SLIDES */}
+          {activeTab === "hero" && (
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addHeroSlide({
+                    desktopSrc: newHeroImg,
+                    mobileSrc: newHeroImg,
+                    alt: newHeroAlt.trim() || "Velora Aabarna featured jewellery showcase",
+                  });
+                  setNewHeroAlt("");
+                }}
+                className="h-fit space-y-4 border border-[#DFD6C5] bg-white p-6"
+              >
+                <h2 className="font-serif text-xl text-[#073D35]">Add Hero Slide</h2>
+                <select
+                  value={newHeroImg}
+                  onChange={(e) => setNewHeroImg(e.target.value)}
+                  className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
+                >
+                  <option value="/images/hero-campaign.jpg">Hero Campaign (Wide)</option>
+                  {GALLERY_IMAGE_OPTIONS.map((img) => (
+                    <option key={img.value} value={img.value}>
+                      {img.label}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-3">
+                  <img
+                    src={newHeroImg}
+                    alt="Hero slide preview"
+                    className="h-14 w-20 shrink-0 border border-[#DFD6C5] bg-[#04211c] object-contain"
+                  />
+                  <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
+                    Upload Hero Image
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => readFileAsDataUrl(e, setNewHeroImg)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <input
+                  placeholder="Image Alt / Caption"
+                  value={newHeroAlt}
+                  onChange={(e) => setNewHeroAlt(e.target.value)}
+                  className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="w-full bg-[#073D35] py-2.5 text-xs uppercase tracking-[0.16em] text-[#F8F5EE]"
+                >
+                  Add to Hero Carousel
+                </button>
+              </form>
+
+              <div className="space-y-3 lg:col-span-2">
+                {heroSlides.map((slide, idx) => (
+                  <div
+                    key={slide.id}
+                    className="flex flex-wrap items-center gap-4 border border-[#DFD6C5] bg-white p-4"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center bg-[#073D35] text-xs font-medium text-[#F8F5EE]">
+                      #{idx + 1}
+                    </span>
+                    <img
+                      src={slide.desktopSrc}
+                      alt={slide.alt}
+                      className="h-16 w-24 shrink-0 border border-[#DFD6C5] bg-[#04211c] object-contain"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-[#073D35]">
+                        Slide {idx + 1}
+                      </p>
+                      <p className="truncate text-xs text-[#81786B]">{slide.alt}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveHeroSlide(slide.id, "up")}
+                        aria-label="Move slide up"
+                        className="border border-[#DFD6C5] p-2 text-[#073D35] hover:bg-[#EEE7D8] disabled:opacity-35"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === heroSlides.length - 1}
+                        onClick={() => moveHeroSlide(slide.id, "down")}
+                        aria-label="Move slide down"
+                        className="border border-[#DFD6C5] p-2 text-[#073D35] hover:bg-[#EEE7D8] disabled:opacity-35"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={heroSlides.length <= 1}
+                        onClick={() => deleteHeroSlide(slide.id)}
+                        aria-label="Delete slide"
+                        className="border border-[#DFD6C5] p-2 text-red-700 hover:bg-red-50 disabled:opacity-35"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* CONTACT ENQUIRIES */}
+          {activeTab === "enquiries" && (
+            <div className="space-y-4">
+              {contactSubmissions.length === 0 ? (
+                <div className="border border-[#DFD6C5] bg-white p-12 text-center text-sm text-[#81786B]">
+                  No customer enquiries yet. Submissions from the Contact Us page will appear here.
+                </div>
+              ) : (
+                contactSubmissions.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="border border-[#DFD6C5] bg-white p-6"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEE7D8] pb-3">
+                      <div>
+                        <p className="font-serif text-xl text-[#073D35]">{entry.name}</p>
+                        <p className="text-xs text-[#81786B]">
+                          {entry.email} {entry.phone ? `• ${entry.phone}` : ""} &bull;{" "}
+                          {formatDate(entry.createdAt)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => deleteContactSubmission(entry.id)}
+                        aria-label="Delete enquiry"
+                        className="border border-[#DFD6C5] p-1.5 text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-[#24231F]">
+                      {entry.message}
+                    </p>
+                  </div>
+                ))
+              )}
             </div>
           )}
 
@@ -888,9 +1236,11 @@ export default function AdminPage() {
                   onChange={(e) => setPCollection(e.target.value as Product["collection"])}
                   className="w-full border border-[#DFD6C5] bg-white px-3 py-2 text-sm"
                 >
-                  <option value="The Bridal Edit">The Bridal Edit</option>
-                  <option value="Temple Treasures">Temple Treasures</option>
-                  <option value="Everyday Elegance">Everyday Elegance</option>
+                  {collections.map((c) => (
+                    <option key={c.id} value={c.title}>
+                      {c.title}
+                    </option>
+                  ))}
                 </select>
               </div>
 

@@ -1,4 +1,4 @@
-import type { Category, CustomerAccount, Order, Product } from "@/types/store";
+import type { Category, CollectionItem, CustomerAccount, HeroSlide, Order, Product } from "@/types/store";
 
 export const INITIAL_CATEGORIES: Category[] = [
   {
@@ -707,7 +707,7 @@ export const SAMPLE_TESTIMONIALS = [
   },
 ];
 
-export const EDITORIAL_COLLECTIONS = [
+export const EDITORIAL_COLLECTIONS: CollectionItem[] = [
   {
     id: "col-bridal",
     title: "The Bridal Edit",
@@ -728,6 +728,33 @@ export const EDITORIAL_COLLECTIONS = [
     subtitle: "Refined contemporary pieces crafted for effortless grace.",
     image: "/images/collection-everyday.jpg",
     href: "/shop?collection=Everyday+Elegance",
+  },
+];
+
+export const INITIAL_HERO_SLIDES: HeroSlide[] = [
+  {
+    id: "hero-1",
+    desktopSrc: "/images/hero-campaign.jpg",
+    mobileSrc: "/images/hero-campaign.jpg",
+    alt: "Velora Aabarna luxury traditional Indian antique gold jewellery campaign",
+  },
+  {
+    id: "hero-2",
+    desktopSrc: "/images/collection-bridal.jpg",
+    mobileSrc: "/images/collection-bridal.jpg",
+    alt: "Velora Aabarna bridal antique gold choker, haram, and jhumka ensemble",
+  },
+  {
+    id: "hero-3",
+    desktopSrc: "/images/collection-temple.jpg",
+    mobileSrc: "/images/collection-temple.jpg",
+    alt: "Velora Aabarna matte antique gold temple jewellery showcase",
+  },
+  {
+    id: "hero-4",
+    desktopSrc: "/images/about-editorial.jpg",
+    mobileSrc: "/images/about-editorial.jpg",
+    alt: "Velora Aabarna heritage jewellery with peacock feather on emerald silk",
   },
 ];
 

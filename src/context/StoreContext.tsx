@@ -3,8 +3,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  EDITORIAL_COLLECTIONS,
   INITIAL_CATEGORIES,
   INITIAL_CUSTOMERS,
+  INITIAL_HERO_SLIDES,
   INITIAL_ORDERS,
   INITIAL_PRODUCTS,
 } from "@/data/mockData";
@@ -12,8 +14,10 @@ import type {
   Address,
   CartItem,
   Category,
+  CollectionItem,
   ContactSubmission,
   CustomerAccount,
+  HeroSlide,
   Order,
   OrderCustomerInfo,
   OrderStatus,
@@ -32,6 +36,8 @@ const STORAGE_KEYS = {
   orders: "va_demo_orders_v1",
   adminAuth: "va_demo_admin_auth_v1",
   contacts: "va_demo_contacts_v1",
+  collections: "va_demo_collections_v1",
+  heroSlides: "va_demo_hero_slides_v1",
 };
 
 export interface ToastMessage {
@@ -44,6 +50,8 @@ interface StoreContextValue {
   isHydrated: boolean;
   products: Product[];
   categories: Category[];
+  collections: CollectionItem[];
+  heroSlides: HeroSlide[];
   cart: CartItem[];
   wishlist: string[];
   customers: CustomerAccount[];
@@ -113,8 +121,17 @@ interface StoreContextValue {
   updateCategory: (id: string, updates: Partial<Category>) => void;
   deleteCategory: (id: string) => void;
 
-  // Contact form (Demo only)
+  addCollection: (col: Omit<CollectionItem, "id" | "href">) => void;
+  updateCollection: (id: string, updates: Partial<CollectionItem>) => void;
+  deleteCollection: (id: string) => void;
+
+  addHeroSlide: (slide: Omit<HeroSlide, "id">) => void;
+  deleteHeroSlide: (id: string) => void;
+  moveHeroSlide: (id: string, direction: "up" | "down") => void;
+
+  // Contact form
   submitContactForm: (data: { name: string; email: string; phone: string; message: string }) => void;
+  deleteContactSubmission: (id: string) => void;
 
   // Reset
   resetDemoData: () => void;
@@ -147,6 +164,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isHydrated, setIsHydrated] = useState(false);
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
+  const [collections, setCollections] = useState<CollectionItem[]>(EDITORIAL_COLLECTIONS);
+  const [heroSlides, setHeroSlides] = useState<HeroSlide[]>(INITIAL_HERO_SLIDES);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [customers, setCustomers] = useState<CustomerAccount[]>(INITIAL_CUSTOMERS);
@@ -163,6 +182,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setProducts(readLS(STORAGE_KEYS.products, INITIAL_PRODUCTS));
     setCategories(readLS(STORAGE_KEYS.categories, INITIAL_CATEGORIES));
+    setCollections(readLS(STORAGE_KEYS.collections, EDITORIAL_COLLECTIONS));
+    setHeroSlides(readLS(STORAGE_KEYS.heroSlides, INITIAL_HERO_SLIDES));
     setCart(readLS(STORAGE_KEYS.cart, []));
     setWishlist(readLS(STORAGE_KEYS.wishlist, []));
     setCustomers(readLS(STORAGE_KEYS.customers, INITIAL_CUSTOMERS));
@@ -183,6 +204,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!isHydrated) return;
     writeLS(STORAGE_KEYS.categories, categories);
   }, [categories, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.collections, collections);
+  }, [collections, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.heroSlides, heroSlides);
+  }, [heroSlides, isHydrated]);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -631,6 +662,79 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  // Admin collection CRUD
+  const addCollection = useCallback(
+    (colData: Omit<CollectionItem, "id" | "href">) => {
+      const newCol: CollectionItem = {
+        ...colData,
+        id: `col-${Date.now()}`,
+        href: `/shop?collection=${encodeURIComponent(colData.title.trim())}`,
+      };
+      setCollections((prev) => [...prev, newCol]);
+      showToast(`Collection "${newCol.title}" added.`);
+    },
+    [showToast]
+  );
+
+  const updateCollection = useCallback(
+    (id: string, updates: Partial<CollectionItem>) => {
+      setCollections((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                ...updates,
+                href: updates.title
+                  ? `/shop?collection=${encodeURIComponent(updates.title.trim())}`
+                  : c.href,
+              }
+            : c
+        )
+      );
+      showToast("Collection updated.");
+    },
+    [showToast]
+  );
+
+  const deleteCollection = useCallback(
+    (id: string) => {
+      setCollections((prev) => prev.filter((c) => c.id !== id));
+      showToast("Collection deleted.", "info");
+    },
+    [showToast]
+  );
+
+  // Admin hero slide CRUD
+  const addHeroSlide = useCallback(
+    (slide: Omit<HeroSlide, "id">) => {
+      const created: HeroSlide = { ...slide, id: `hero-${Date.now()}` };
+      setHeroSlides((prev) => [...prev, created]);
+      showToast("Hero slide added.");
+    },
+    [showToast]
+  );
+
+  const deleteHeroSlide = useCallback(
+    (id: string) => {
+      setHeroSlides((prev) => prev.filter((s) => s.id !== id));
+      showToast("Hero slide removed.", "info");
+    },
+    [showToast]
+  );
+
+  const moveHeroSlide = useCallback((id: string, direction: "up" | "down") => {
+    setHeroSlides((prev) => {
+      const idx = prev.findIndex((s) => s.id === id);
+      if (idx < 0) return prev;
+      const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, item);
+      return copy;
+    });
+  }, []);
+
   const submitContactForm = useCallback(
     (data: { name: string; email: string; phone: string; message: string }) => {
       const entry: ContactSubmission = {
@@ -639,7 +743,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         createdAt: new Date().toISOString(),
       };
       setContactSubmissions((prev) => [entry, ...prev]);
-      showToast("Demo enquiry saved locally. No external email was sent.");
+      showToast("Enquiry received. We will respond shortly.");
+    },
+    [showToast]
+  );
+
+  const deleteContactSubmission = useCallback(
+    (id: string) => {
+      setContactSubmissions((prev) => prev.filter((c) => c.id !== id));
+      showToast("Enquiry removed.", "info");
     },
     [showToast]
   );
@@ -647,6 +759,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const resetDemoData = useCallback(() => {
     setProducts(INITIAL_PRODUCTS);
     setCategories(INITIAL_CATEGORIES);
+    setCollections(EDITORIAL_COLLECTIONS);
+    setHeroSlides(INITIAL_HERO_SLIDES);
     setCart([]);
     setWishlist([]);
     setCustomers(INITIAL_CUSTOMERS);
@@ -669,6 +783,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     isHydrated,
     products,
     categories,
+    collections,
+    heroSlides,
     cart,
     wishlist,
     customers,
@@ -713,7 +829,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addCategory,
     updateCategory,
     deleteCategory,
+    addCollection,
+    updateCollection,
+    deleteCollection,
+    addHeroSlide,
+    deleteHeroSlide,
+    moveHeroSlide,
     submitContactForm,
+    deleteContactSubmission,
     resetDemoData,
   };
 

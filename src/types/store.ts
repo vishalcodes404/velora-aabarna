@@ -116,3 +116,18 @@ export interface ContactSubmission {
   message: string;
   createdAt: string;
 }
+
+export interface CollectionItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  image: string;
+  href: string;
+}
+
+export interface HeroSlide {
+  id: string;
+  desktopSrc: string;
+  mobileSrc: string;
+  alt: string;
+}

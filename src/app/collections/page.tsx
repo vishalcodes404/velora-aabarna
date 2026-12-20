@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { EDITORIAL_COLLECTIONS } from "@/data/mockData";
+import { useStore } from "@/context/StoreContext";
 
 export default function CollectionsPage() {
+  const { collections } = useStore();
+
   return (
     <div className="bg-[#F8F5EE]">
       <div className="bg-[#102A25] py-16 text-center text-[#F8F5EE]">
@@ -15,12 +17,12 @@ export default function CollectionsPage() {
           Signature Collections
         </h1>
         <p className="mx-auto mt-3 max-w-xl px-4 text-sm text-[#EEE7D8]/80">
-          Three distinctive expressions of Indian elegance — from grand bridal ensembles to everyday poise.
+          Distinctive expressions of Indian elegance — from grand bridal ensembles to everyday poise.
         </p>
       </div>
 
       <div className="mx-auto max-w-7xl space-y-20 px-4 py-16 sm:px-6 lg:px-8">
-        {EDITORIAL_COLLECTIONS.map((col, idx) => (
+        {collections.map((col, idx) => (
           <section
             key={col.id}
             className={`grid grid-cols-1 items-center gap-10 lg:grid-cols-2 ${
@@ -45,8 +47,8 @@ export default function CollectionsPage() {
               </h2>
               <div className="my-5 h-[1px] w-16 bg-[#C5A15B]" />
               <p className="text-sm leading-relaxed text-[#81786B] sm:text-base">
-                {col.subtitle} Explore sample demo pieces styled in harmonious emerald, antique gold,
-                and warm ivory palettes.
+                {col.subtitle} Explore pieces styled in harmonious emerald, antique gold, and warm
+                ivory palettes.
               </p>
               <Link
                 href={col.href}
