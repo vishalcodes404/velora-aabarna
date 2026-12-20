@@ -23,11 +23,7 @@ export default function AccountPage() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [authError, setAuthError] = useState("");
-
-  // Google Sign-In modal state
-  const [googleModalOpen, setGoogleModalOpen] = useState(false);
-  const [googleName, setGoogleName] = useState("Ananya Krishnan");
-  const [googleEmail, setGoogleEmail] = useState("ananya.krishnan@gmail.com");
+  const [authLoading, setAuthLoading] = useState(false);
 
   // Address form
   const [addrLabel, setAddrLabel] = useState("Home");
@@ -37,27 +33,35 @@ export default function AccountPage() {
   const [addrState, setAddrState] = useState("");
   const [addrPin, setAddrPin] = useState("");
 
-  const handleAuth = (e: React.FormEvent) => {
+  const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
-    if (mode === "login") {
-      const res = loginCustomer(email, password);
-      if (!res.ok) setAuthError("Invalid email or password. Please try again.");
-    } else {
-      if (!fullName.trim() || !phone.trim() || !email.trim() || password.length < 4) {
-        setAuthError("Please fill all fields (password min 4 characters).");
-        return;
+    setAuthLoading(true);
+    try {
+      if (mode === "login") {
+        const res = await loginCustomer(email, password);
+        if (!res.ok) setAuthError(res.error || "Invalid email or password. Please try again.");
+      } else {
+        if (!fullName.trim() || !phone.trim() || !email.trim() || password.length < 6) {
+          setAuthError("Please fill all fields (password min 6 characters).");
+          return;
+        }
+        const res = await registerCustomer({ fullName, email, phone, password });
+        if (!res.ok) setAuthError(res.error || "Registration failed.");
       }
-      const res = registerCustomer({ fullName, email, phone, password });
-      if (!res.ok) setAuthError(res.error || "Registration failed.");
+    } finally {
+      setAuthLoading(false);
     }
   };
 
-  const handleGoogleContinue = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!googleEmail.trim()) return;
-    loginWithGoogle(googleEmail, googleName);
-    setGoogleModalOpen(false);
+  const handleGoogleLogin = async () => {
+    setAuthError("");
+    setAuthLoading(true);
+    const res = await loginWithGoogle();
+    if (!res.ok) {
+      setAuthError(res.error || "Unable to start Google Sign-In.");
+      setAuthLoading(false);
+    }
   };
 
   const handleAddAddress = (e: React.FormEvent) => {
@@ -99,8 +103,9 @@ export default function AccountPage() {
           {/* Google Login Button */}
           <button
             type="button"
-            onClick={() => setGoogleModalOpen(true)}
-            className="mt-6 flex w-full items-center justify-center gap-3 border border-[#DFD6C5] bg-white py-3 text-xs font-medium uppercase tracking-[0.14em] text-[#24231F] shadow-sm transition hover:border-[#073D35] hover:bg-[#F8F5EE]"
+            disabled={authLoading}
+            onClick={handleGoogleLogin}
+            className="mt-6 flex w-full items-center justify-center gap-3 border border-[#DFD6C5] bg-white py-3 text-xs font-medium uppercase tracking-[0.14em] text-[#24231F] shadow-sm transition hover:border-[#073D35] hover:bg-[#F8F5EE] disabled:opacity-60"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -216,68 +221,13 @@ export default function AccountPage() {
 
             <button
               type="submit"
-              className="w-full bg-[#073D35] py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] hover:bg-[#102A25]"
+              disabled={authLoading}
+              className="w-full bg-[#073D35] py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] hover:bg-[#102A25] disabled:opacity-60"
             >
-              {mode === "login" ? "Sign In" : "Create Account"}
+              {authLoading ? "Please wait..." : mode === "login" ? "Sign In" : "Create Account"}
             </button>
           </form>
         </div>
-
-        {/* Google Account Picker Modal */}
-        {googleModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-            <form
-              onSubmit={handleGoogleContinue}
-              className="w-full max-w-sm border border-[#DFD6C5] bg-white p-6 shadow-2xl"
-            >
-              <h2 className="font-serif text-2xl text-[#073D35]">Sign in with Google</h2>
-              <p className="mt-1 text-xs text-[#81786B]">
-                Choose your Google profile to continue to Velora Aabarna.
-              </p>
-              <div className="mt-4 space-y-3">
-                <div>
-                  <label className="mb-1 block text-[11px] uppercase tracking-[0.12em] text-[#81786B]">
-                    Name
-                  </label>
-                  <input
-                    type="text"
-                    value={googleName}
-                    onChange={(e) => setGoogleName(e.target.value)}
-                    required
-                    className="w-full border border-[#DFD6C5] px-3 py-2 text-sm focus:border-[#073D35] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] uppercase tracking-[0.12em] text-[#81786B]">
-                    Google Email
-                  </label>
-                  <input
-                    type="email"
-                    value={googleEmail}
-                    onChange={(e) => setGoogleEmail(e.target.value)}
-                    required
-                    className="w-full border border-[#DFD6C5] px-3 py-2 text-sm focus:border-[#073D35] focus:outline-none"
-                  />
-                </div>
-              </div>
-              <div className="mt-6 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setGoogleModalOpen(false)}
-                  className="border border-[#DFD6C5] px-4 py-2 text-xs uppercase tracking-[0.14em]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="bg-[#073D35] px-5 py-2 text-xs uppercase tracking-[0.14em] text-[#F8F5EE]"
-                >
-                  Continue
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
       </div>
     );
   }

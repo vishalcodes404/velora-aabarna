@@ -25,6 +25,7 @@ import type {
   Product,
 } from "@/types/store";
 import { calculateDelivery, generateOrderId, slugify } from "@/lib/format";
+import { getSupabaseClient } from "@/lib/supabaseClient";
 
 const STORAGE_KEYS = {
   products: "va_demo_products_v1",
@@ -119,15 +120,15 @@ interface StoreContextValue {
   ) => { ok: boolean; order?: Order; error?: string };
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
 
-  // Customer auth (Demo only)
+  // Customer auth
   registerCustomer: (data: {
     fullName: string;
     email: string;
     phone: string;
     password: string;
-  }) => { ok: boolean; error?: string };
-  loginCustomer: (email: string, password: string) => { ok: boolean; error?: string };
-  loginWithGoogle: (email?: string, name?: string) => void;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  loginCustomer: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
   logoutCustomer: () => void;
   addCustomerAddress: (address: Omit<Address, "id">) => void;
   removeCustomerAddress: (addressId: string) => void;
@@ -217,6 +218,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setContactSubmissions(readLS(STORAGE_KEYS.contacts, []));
     setIsAdminAuthenticated(readLS(STORAGE_KEYS.adminAuth, false));
     setIsHydrated(true);
+  }, []);
+
+  // Sync Supabase Auth session (handles Email/Password & Google OAuth redirect)
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    const syncUser = (user: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+      created_at?: string;
+    } | null) => {
+      if (!user) return;
+      const email = (user.email || "").toLowerCase();
+      const fullName =
+        (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name) ||
+        (typeof user.user_metadata?.name === "string" && user.user_metadata.name) ||
+        email.split("@")[0] ||
+        "Velora Member";
+      const phone =
+        typeof user.user_metadata?.phone === "string" ? user.user_metadata.phone : "";
+
+      setCustomers((prev) => {
+        if (prev.some((c) => c.id === user.id)) return prev;
+        return [
+          ...prev,
+          {
+            id: user.id,
+            fullName,
+            email,
+            phone,
+            password: "",
+            joinedAt: user.created_at || new Date().toISOString(),
+            addresses: [],
+          },
+        ];
+      });
+      setCurrentCustomerId(user.id);
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) {
+        syncUser(data.session.user);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" && session?.user) {
+        syncUser(session.user);
+      } else if (event === "SIGNED_OUT") {
+        setCurrentCustomerId(null);
+      }
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   // Sync changes to LocalStorage after hydration
@@ -529,19 +588,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
-  // Customer auth (Demo only)
+  // Customer auth (Supabase Auth when configured, graceful local fallback)
   const registerCustomer = useCallback(
-    (data: { fullName: string; email: string; phone: string; password: string }) => {
-      const exists = customers.some(
-        (c) => c.email.toLowerCase() === data.email.trim().toLowerCase()
-      );
+    async (data: { fullName: string; email: string; phone: string; password: string }) => {
+      const supabase = getSupabaseClient();
+      const normalizedEmail = data.email.trim().toLowerCase();
+
+      if (supabase) {
+        const { data: authData, error } = await supabase.auth.signUp({
+          email: normalizedEmail,
+          password: data.password,
+          options: {
+            data: {
+              full_name: data.fullName.trim(),
+              phone: data.phone.trim(),
+            },
+          },
+        });
+        if (error) {
+          return { ok: false, error: error.message };
+        }
+        const userId = authData.user?.id || `cust-${Date.now()}`;
+        const newCustomer: CustomerAccount = {
+          id: userId,
+          fullName: data.fullName.trim(),
+          email: normalizedEmail,
+          phone: data.phone.trim(),
+          password: "",
+          joinedAt: new Date().toISOString(),
+          addresses: [],
+        };
+        setCustomers((prev) => (prev.some((c) => c.id === userId) ? prev : [...prev, newCustomer]));
+        mergeGuestIntoAccount(userId);
+        if (authData.session) {
+          setCurrentCustomerId(userId);
+          showToast(`Welcome to Velora Aabarna, ${newCustomer.fullName}.`);
+        } else {
+          showToast("Account created! Please check your email to confirm your account.", "info");
+        }
+        return { ok: true };
+      }
+
+      const exists = customers.some((c) => c.email.toLowerCase() === normalizedEmail);
       if (exists) {
-        return { ok: false, error: "A demo account with this email already exists." };
+        return { ok: false, error: "An account with this email already exists." };
       }
       const newCustomer: CustomerAccount = {
         id: `cust-${Date.now()}`,
         fullName: data.fullName.trim(),
-        email: data.email.trim().toLowerCase(),
+        email: normalizedEmail,
         phone: data.phone.trim(),
         password: data.password,
         joinedAt: new Date().toISOString(),
@@ -557,11 +652,49 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loginCustomer = useCallback(
-    (email: string, password: string) => {
+    async (email: string, password: string) => {
+      const supabase = getSupabaseClient();
+      const normalizedEmail = email.trim().toLowerCase();
+
+      if (supabase) {
+        const { data: authData, error } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+        if (error) {
+          return { ok: false, error: error.message };
+        }
+        if (authData.user) {
+          const userId = authData.user.id;
+          const fullName =
+            (typeof authData.user.user_metadata?.full_name === "string" &&
+              authData.user.user_metadata.full_name) ||
+            normalizedEmail.split("@")[0];
+          setCustomers((prev) =>
+            prev.some((c) => c.id === userId)
+              ? prev
+              : [
+                  ...prev,
+                  {
+                    id: userId,
+                    fullName,
+                    email: normalizedEmail,
+                    phone: "",
+                    password: "",
+                    joinedAt: authData.user.created_at || new Date().toISOString(),
+                    addresses: [],
+                  },
+                ]
+          );
+          mergeGuestIntoAccount(userId);
+          setCurrentCustomerId(userId);
+          showToast(`Welcome back, ${fullName}.`);
+        }
+        return { ok: true };
+      }
+
       const match = customers.find(
-        (c) =>
-          c.email.toLowerCase() === email.trim().toLowerCase() &&
-          c.password === password
+        (c) => c.email.toLowerCase() === normalizedEmail && c.password === password
       );
       if (!match) {
         return { ok: false, error: "Invalid email or password." };
@@ -574,34 +707,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [customers, showToast, mergeGuestIntoAccount]
   );
 
-  const loginWithGoogle = useCallback(
-    (googleEmail = "velora.guest@gmail.com", googleName = "Velora Google Member") => {
-      const normalized = googleEmail.trim().toLowerCase();
-      const existing = customers.find((c) => c.email.toLowerCase() === normalized);
-      if (existing) {
-        mergeGuestIntoAccount(existing.id);
-        setCurrentCustomerId(existing.id);
-        showToast(`Signed in with Google as ${existing.fullName}.`);
-        return;
-      }
-      const newCustomer: CustomerAccount = {
-        id: `cust-google-${Date.now()}`,
-        fullName: googleName.trim() || "Velora Member",
-        email: normalized,
-        phone: "+91 90000 00000",
-        password: `google-${Date.now()}`,
-        joinedAt: new Date().toISOString(),
-        addresses: [],
-      };
-      setCustomers((prev) => [...prev, newCustomer]);
-      mergeGuestIntoAccount(newCustomer.id);
-      setCurrentCustomerId(newCustomer.id);
-      showToast(`Welcome, ${newCustomer.fullName}.`);
-    },
-    [customers, showToast, mergeGuestIntoAccount]
-  );
+  const loginWithGoogle = useCallback(async () => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return { ok: false, error: "Google login is not configured yet." };
+    }
+    const redirectTo =
+      typeof window !== "undefined" ? `${window.location.origin}/account` : undefined;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo },
+    });
+    if (error) {
+      showToast(error.message, "error");
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  }, [showToast]);
 
   const logoutCustomer = useCallback(() => {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      void supabase.auth.signOut();
+    }
     setCurrentCustomerId(null);
     showToast("Signed out of your account.", "info");
   }, [showToast]);
@@ -835,6 +963,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         createdAt: new Date().toISOString(),
       };
       setContactSubmissions((prev) => [entry, ...prev]);
+
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        void supabase.from("contact_enquiries").insert({
+          name: data.name,
+          email: data.email,
+          phone: data.phone,
+          message: data.message,
+        });
+      }
+
       showToast("Enquiry received. We will respond shortly.");
     },
     [showToast]
