@@ -29,8 +29,8 @@ import { calculateDelivery, generateOrderId, slugify } from "@/lib/format";
 const STORAGE_KEYS = {
   products: "va_demo_products_v1",
   categories: "va_demo_categories_v1",
-  cart: "va_demo_cart_v1",
-  wishlist: "va_demo_wishlist_v1",
+  userCarts: "va_user_carts_v2",
+  userWishlists: "va_user_wishlists_v2",
   customers: "va_demo_customers_v1",
   currentCustomerId: "va_demo_current_customer_v1",
   orders: "va_demo_orders_v1",
@@ -39,6 +39,31 @@ const STORAGE_KEYS = {
   collections: "va_demo_collections_v1",
   heroSlides: "va_demo_hero_slides_v1",
 };
+
+const GUEST_KEY = "guest";
+
+function mergeCartLists(existing: CartItem[], guest: CartItem[], products: Product[]): CartItem[] {
+  if (guest.length === 0) return existing;
+  const next = [...existing];
+  for (const gItem of guest) {
+    const product = products.find((p) => p.id === gItem.productId);
+    const maxStock = product ? Math.max(1, product.stock) : 10;
+    const idx = next.findIndex(
+      (i) => i.productId === gItem.productId && i.variant === gItem.variant
+    );
+    if (idx >= 0) {
+      next[idx] = { ...next[idx], quantity: Math.min(maxStock, next[idx].quantity + gItem.quantity) };
+    } else {
+      next.push({ ...gItem, quantity: Math.min(maxStock, gItem.quantity) });
+    }
+  }
+  return next;
+}
+
+function mergeWishlistLists(existing: string[], guest: string[]): string[] {
+  if (guest.length === 0) return existing;
+  return Array.from(new Set([...existing, ...guest]));
+}
 
 export interface ToastMessage {
   id: string;
@@ -166,8 +191,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
   const [collections, setCollections] = useState<CollectionItem[]>(EDITORIAL_COLLECTIONS);
   const [heroSlides, setHeroSlides] = useState<HeroSlide[]>(INITIAL_HERO_SLIDES);
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [wishlist, setWishlist] = useState<string[]>([]);
+  const [userCarts, setUserCarts] = useState<Record<string, CartItem[]>>({});
+  const [userWishlists, setUserWishlists] = useState<Record<string, string[]>>({});
   const [customers, setCustomers] = useState<CustomerAccount[]>(INITIAL_CUSTOMERS);
   const [currentCustomerId, setCurrentCustomerId] = useState<string | null>(null);
   const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
@@ -184,8 +209,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCategories(readLS(STORAGE_KEYS.categories, INITIAL_CATEGORIES));
     setCollections(readLS(STORAGE_KEYS.collections, EDITORIAL_COLLECTIONS));
     setHeroSlides(readLS(STORAGE_KEYS.heroSlides, INITIAL_HERO_SLIDES));
-    setCart(readLS(STORAGE_KEYS.cart, []));
-    setWishlist(readLS(STORAGE_KEYS.wishlist, []));
+    setUserCarts(readLS(STORAGE_KEYS.userCarts, {}));
+    setUserWishlists(readLS(STORAGE_KEYS.userWishlists, {}));
     setCustomers(readLS(STORAGE_KEYS.customers, INITIAL_CUSTOMERS));
     setCurrentCustomerId(readLS(STORAGE_KEYS.currentCustomerId, null));
     setOrders(readLS(STORAGE_KEYS.orders, INITIAL_ORDERS));
@@ -217,13 +242,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isHydrated) return;
-    writeLS(STORAGE_KEYS.cart, cart);
-  }, [cart, isHydrated]);
+    writeLS(STORAGE_KEYS.userCarts, userCarts);
+  }, [userCarts, isHydrated]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    writeLS(STORAGE_KEYS.wishlist, wishlist);
-  }, [wishlist, isHydrated]);
+    writeLS(STORAGE_KEYS.userWishlists, userWishlists);
+  }, [userWishlists, isHydrated]);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -280,6 +305,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [customers, currentCustomerId]
   );
 
+  // Active account key ("guest" when logged out, customer.id when logged in)
+  const activeAccountKey = currentCustomerId || GUEST_KEY;
+  const cart = useMemo(() => userCarts[activeAccountKey] || [], [userCarts, activeAccountKey]);
+  const wishlist = useMemo(
+    () => userWishlists[activeAccountKey] || [],
+    [userWishlists, activeAccountKey]
+  );
+
+  // Helper to update only the active user's cart
+  const updateActiveCart = useCallback(
+    (updater: (prev: CartItem[]) => CartItem[]) => {
+      setUserCarts((all) => ({
+        ...all,
+        [activeAccountKey]: updater(all[activeAccountKey] || []),
+      }));
+    },
+    [activeAccountKey]
+  );
+
+  // Helper to update only the active user's wishlist
+  const updateActiveWishlist = useCallback(
+    (updater: (prev: string[]) => string[]) => {
+      setUserWishlists((all) => ({
+        ...all,
+        [activeAccountKey]: updater(all[activeAccountKey] || []),
+      }));
+    },
+    [activeAccountKey]
+  );
+
+  // Helper to merge guest cart/wishlist into a newly logged-in account
+  const mergeGuestIntoAccount = useCallback(
+    (targetUserId: string) => {
+      setUserCarts((all) => {
+        const guestItems = all[GUEST_KEY] || [];
+        if (guestItems.length === 0) return all;
+        const merged = mergeCartLists(all[targetUserId] || [], guestItems, products);
+        return { ...all, [targetUserId]: merged, [GUEST_KEY]: [] };
+      });
+      setUserWishlists((all) => {
+        const guestItems = all[GUEST_KEY] || [];
+        if (guestItems.length === 0) return all;
+        const merged = mergeWishlistLists(all[targetUserId] || [], guestItems);
+        return { ...all, [targetUserId]: merged, [GUEST_KEY]: [] };
+      });
+    },
+    [products]
+  );
+
   // Cart calculations
   const cartCount = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
@@ -302,11 +376,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const product = products.find((p) => p.id === productId);
       if (!product) return;
       if (product.stock <= 0) {
-        showToast("This demo item is currently out of stock.", "error");
+        showToast("This item is currently out of stock.", "error");
         return;
       }
       const chosenVariant = variant || product.variants[0] || "Standard";
-      setCart((prev) => {
+      updateActiveCart((prev) => {
         const existingIndex = prev.findIndex(
           (i) => i.productId === productId && i.variant === chosenVariant
         );
@@ -324,15 +398,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       showToast(`${product.name} added to your bag.`);
       if (openDrawer) setCartOpen(true);
     },
-    [products, showToast]
+    [products, showToast, updateActiveCart]
   );
 
   const removeFromCart = useCallback(
     (productId: string, variant: string) => {
-      setCart((prev) => prev.filter((i) => !(i.productId === productId && i.variant === variant)));
+      updateActiveCart((prev) =>
+        prev.filter((i) => !(i.productId === productId && i.variant === variant))
+      );
       showToast("Item removed from bag.", "info");
     },
-    [showToast]
+    [showToast, updateActiveCart]
   );
 
   const updateCartQuantity = useCallback(
@@ -343,7 +419,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       const maxStock = product ? Math.max(1, product.stock) : 10;
-      setCart((prev) =>
+      updateActiveCart((prev) =>
         prev.map((i) =>
           i.productId === productId && i.variant === variant
             ? { ...i, quantity: Math.min(maxStock, quantity) }
@@ -351,16 +427,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         )
       );
     },
-    [products, removeFromCart]
+    [products, removeFromCart, updateActiveCart]
   );
 
-  const clearCart = useCallback(() => setCart([]), []);
+  const clearCart = useCallback(() => updateActiveCart(() => []), [updateActiveCart]);
 
   // Wishlist actions
   const toggleWishlist = useCallback(
     (productId: string) => {
       const product = products.find((p) => p.id === productId);
-      setWishlist((prev) => {
+      updateActiveWishlist((prev) => {
         if (prev.includes(productId)) {
           if (product) showToast(`${product.name} removed from wishlist.`, "info");
           return prev.filter((id) => id !== productId);
@@ -369,7 +445,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return [...prev, productId];
       });
     },
-    [products, showToast]
+    [products, showToast, updateActiveWishlist]
   );
 
   const isInWishlist = useCallback((productId: string) => wishlist.includes(productId), [wishlist]);
@@ -377,9 +453,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const moveWishlistToCart = useCallback(
     (productId: string) => {
       addToCart(productId, undefined, 1, true);
-      setWishlist((prev) => prev.filter((id) => id !== productId));
+      updateActiveWishlist((prev) => prev.filter((id) => id !== productId));
     },
-    [addToCart]
+    [addToCart, updateActiveWishlist]
   );
 
   // Place demo order
@@ -438,11 +514,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       );
 
       setOrders((prev) => [order, ...prev]);
-      setCart([]);
-      showToast(`Demo order ${order.id} confirmed!`);
+      updateActiveCart(() => []);
+      showToast(`Order ${order.id} confirmed!`);
       return { ok: true, order };
     },
-    [cart, products, currentCustomerId, showToast]
+    [cart, products, currentCustomerId, showToast, updateActiveCart]
   );
 
   const updateOrderStatus = useCallback(
@@ -472,11 +548,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         addresses: [],
       };
       setCustomers((prev) => [...prev, newCustomer]);
+      mergeGuestIntoAccount(newCustomer.id);
       setCurrentCustomerId(newCustomer.id);
       showToast(`Welcome to Velora Aabarna, ${newCustomer.fullName}.`);
       return { ok: true };
     },
-    [customers, showToast]
+    [customers, showToast, mergeGuestIntoAccount]
   );
 
   const loginCustomer = useCallback(
@@ -487,13 +564,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           c.password === password
       );
       if (!match) {
-        return { ok: false, error: "Invalid demo credentials. Try ananya@demo.velora.in / demo123" };
+        return { ok: false, error: "Invalid email or password." };
       }
+      mergeGuestIntoAccount(match.id);
       setCurrentCustomerId(match.id);
       showToast(`Welcome back, ${match.fullName}.`);
       return { ok: true };
     },
-    [customers, showToast]
+    [customers, showToast, mergeGuestIntoAccount]
   );
 
   const loginWithGoogle = useCallback(
@@ -501,6 +579,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const normalized = googleEmail.trim().toLowerCase();
       const existing = customers.find((c) => c.email.toLowerCase() === normalized);
       if (existing) {
+        mergeGuestIntoAccount(existing.id);
         setCurrentCustomerId(existing.id);
         showToast(`Signed in with Google as ${existing.fullName}.`);
         return;
@@ -515,10 +594,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         addresses: [],
       };
       setCustomers((prev) => [...prev, newCustomer]);
+      mergeGuestIntoAccount(newCustomer.id);
       setCurrentCustomerId(newCustomer.id);
       showToast(`Welcome, ${newCustomer.fullName}.`);
     },
-    [customers, showToast]
+    [customers, showToast, mergeGuestIntoAccount]
   );
 
   const logoutCustomer = useCallback(() => {
@@ -609,8 +689,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deleteProduct = useCallback(
     (id: string) => {
       setProducts((prev) => prev.filter((p) => p.id !== id));
-      setCart((prev) => prev.filter((i) => i.productId !== id));
-      setWishlist((prev) => prev.filter((wid) => wid !== id));
+      setUserCarts((all) => {
+        const next: Record<string, CartItem[]> = {};
+        for (const [uid, items] of Object.entries(all)) {
+          next[uid] = items.filter((i) => i.productId !== id);
+        }
+        return next;
+      });
+      setUserWishlists((all) => {
+        const next: Record<string, string[]> = {};
+        for (const [uid, ids] of Object.entries(all)) {
+          next[uid] = ids.filter((wid) => wid !== id);
+        }
+        return next;
+      });
       showToast("Product removed from catalogue.", "info");
     },
     [showToast]
@@ -761,8 +853,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCategories(INITIAL_CATEGORIES);
     setCollections(EDITORIAL_COLLECTIONS);
     setHeroSlides(INITIAL_HERO_SLIDES);
-    setCart([]);
-    setWishlist([]);
+    setUserCarts({});
+    setUserWishlists({});
     setCustomers(INITIAL_CUSTOMERS);
     setCurrentCustomerId(null);
     setOrders(INITIAL_ORDERS);
