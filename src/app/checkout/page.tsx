@@ -7,6 +7,36 @@ import { useStore } from "@/context/StoreContext";
 import { formatINR } from "@/lib/format";
 import type { Order, PaymentMethod } from "@/types/store";
 
+interface RazorpayResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayInstance {
+  open: () => void;
+  on: (event: string, handler: (res: { error?: { description?: string } }) => void) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    if (window.Razorpay) return resolve(true);
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; note: string }[] = [
   {
     value: "UPI (Demo)",
@@ -70,7 +100,7 @@ export default function CheckoutPage() {
     }
   }, [currentCustomer]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
     setError("");
@@ -90,27 +120,136 @@ export default function CheckoutPage() {
       return;
     }
 
-    setSubmitting(true);
-    const result = placeDemoOrder(
-      {
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        email: email.trim(),
-        addressLine1: addressLine1.trim(),
-        street: street.trim(),
-        city: city.trim(),
-        state: state.trim(),
-        pinCode: pinCode.trim(),
-      },
-      paymentMethod
-    );
+    const customerInfo = {
+      fullName: fullName.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      addressLine1: addressLine1.trim(),
+      street: street.trim(),
+      city: city.trim(),
+      state: state.trim(),
+      pinCode: pinCode.trim(),
+    };
 
-    setSubmitting(false);
-    if (!result.ok || !result.order) {
-      setError(result.error || "Unable to place demo order.");
+    // Cash on Delivery skips online Razorpay payment
+    if (paymentMethod === "Cash on Delivery (Demo)") {
+      setSubmitting(true);
+      const result = placeDemoOrder(customerInfo, paymentMethod);
+      setSubmitting(false);
+      if (!result.ok || !result.order) {
+        setError(result.error || "Unable to place order.");
+        return;
+      }
+      setConfirmedOrder(result.order);
       return;
     }
-    setConfirmedOrder(result.order);
+
+    // Online payment via Razorpay Checkout (UPI / Card / Net Banking)
+    setSubmitting(true);
+    try {
+      const sdkLoaded = await loadRazorpayScript();
+      if (!sdkLoaded || !window.Razorpay) {
+        setError("Unable to load Razorpay Checkout. Please check your internet connection.");
+        setSubmitting(false);
+        return;
+      }
+
+      const createRes = await fetch("/api/razorpay/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: cartTotal,
+          receipt: `va_${Date.now()}`,
+          notes: {
+            customer_name: customerInfo.fullName,
+            customer_email: customerInfo.email,
+            selected_method: paymentMethod.replace(" (Demo)", ""),
+          },
+        }),
+      });
+
+      const orderData = (await createRes.json()) as {
+        id?: string;
+        amount?: number;
+        currency?: string;
+        keyId?: string;
+        error?: string;
+      };
+
+      if (!createRes.ok || !orderData.id || !orderData.keyId) {
+        setError(orderData.error || "Could not initiate Razorpay payment.");
+        setSubmitting(false);
+        return;
+      }
+
+      const options: Record<string, unknown> = {
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || "INR",
+        name: "VELORA AABARNA",
+        description: "The Art of Timeless Adornment",
+        image: `${window.location.origin}/images/velora-logo.jpg`,
+        order_id: orderData.id,
+        prefill: {
+          name: customerInfo.fullName,
+          email: customerInfo.email,
+          contact: customerInfo.phone,
+        },
+        notes: {
+          address: `${customerInfo.addressLine1}, ${customerInfo.street}, ${customerInfo.city} - ${customerInfo.pinCode}`,
+        },
+        theme: {
+          color: "#073D35",
+        },
+        modal: {
+          ondismiss: () => {
+            setSubmitting(false);
+          },
+        },
+        handler: async (response: RazorpayResponse) => {
+          try {
+            const verifyRes = await fetch("/api/razorpay/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(response),
+            });
+            const verifyData = (await verifyRes.json()) as { verified?: boolean; error?: string };
+
+            if (!verifyRes.ok || !verifyData.verified) {
+              setError(verifyData.error || "Payment verification failed.");
+              setSubmitting(false);
+              return;
+            }
+
+            const result = placeDemoOrder(
+              customerInfo,
+              paymentMethod,
+              `Razorpay Payment ID: ${response.razorpay_payment_id}`
+            );
+
+            setSubmitting(false);
+            if (!result.ok || !result.order) {
+              setError(result.error || "Payment succeeded, but saving order failed.");
+              return;
+            }
+            setConfirmedOrder(result.order);
+          } catch {
+            setError("Network error while verifying payment.");
+            setSubmitting(false);
+          }
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on("payment.failed", (resp) => {
+        setError(resp?.error?.description || "Payment was unsuccessful. Please try again.");
+        setSubmitting(false);
+      });
+      rzp.open();
+    } catch {
+      setError("Unable to connect to payment server. Please try again.");
+      setSubmitting(false);
+    }
   };
 
   if (confirmedOrder) {
@@ -136,6 +275,12 @@ export default function CheckoutPage() {
                 {confirmedOrder.paymentMethod.replace(" (Demo)", "")}
               </span>
             </div>
+            {confirmedOrder.notes && (
+              <div className="mb-3 flex justify-between">
+                <span className="text-[#81786B]">Payment Reference</span>
+                <span className="font-medium text-[#073D35]">{confirmedOrder.notes}</span>
+              </div>
+            )}
             <div className="mb-3 flex justify-between">
               <span className="text-[#81786B]">Delivery Address</span>
               <span className="max-w-xs text-right text-[#24231F]">
@@ -393,7 +538,13 @@ export default function CheckoutPage() {
                 className="mt-6 flex w-full items-center justify-center gap-2 bg-[#073D35] py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] transition hover:bg-[#102A25] disabled:opacity-60"
               >
                 <Lock className="h-3.5 w-3.5" />
-                <span>{submitting ? "Confirming..." : "Place Order"}</span>
+                <span>
+                  {submitting
+                    ? "Opening Payment..."
+                    : paymentMethod === "Cash on Delivery (Demo)"
+                    ? "Place COD Order"
+                    : "Proceed to Razorpay Payment"}
+                </span>
               </button>
             </aside>
           </form>
