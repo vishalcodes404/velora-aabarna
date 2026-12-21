@@ -158,7 +158,11 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: cartTotal,
+          items: cart.map((i) => ({
+            productId: i.productId,
+            variant: i.variant,
+            quantity: i.quantity,
+          })),
           receipt: `va_${Date.now()}`,
           notes: {
             customer_name: customerInfo.fullName,

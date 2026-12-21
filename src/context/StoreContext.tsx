@@ -836,6 +836,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
           });
       }
+      if (status === "Shipped" || status === "Delivered") {
+        void fetch("/api/emails/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "order_status", orderId, status }),
+        });
+      }
       showToast(`Order ${orderId} updated to ${status}.`);
     },
     [showToast]
@@ -1217,21 +1224,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [showToast, categories, collections]
   );
 
+  const pushTrashToSupabase = useCallback(
+    (entry: TrashItem) => {
+      const supabase = getSupabaseClient();
+      if (!supabase || !isAdminAuthenticated) return;
+      void supabase
+        .from("trash_items")
+        .insert({
+          kind: entry.kind,
+          name: entry.name,
+          image_url: entry.image || "",
+          data: entry.data,
+          deleted_by: currentCustomerId && isUuid(currentCustomerId) ? currentCustomerId : null,
+        })
+        .select("id")
+        .single()
+        .then(({ data }) => {
+          if (data?.id) {
+            setTrash((prev) =>
+              prev.map((t) => (t.id === entry.id ? { ...t, id: String(data.id) } : t))
+            );
+          }
+        });
+    },
+    [isAdminAuthenticated, currentCustomerId]
+  );
+
   const deleteProduct = useCallback(
     (id: string) => {
       const target = products.find((p) => p.id === id);
       if (target) {
-        setTrash((prev) => [
-          {
-            id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            kind: "product",
-            name: target.name,
-            image: target.images[0],
-            deletedAt: new Date().toISOString(),
-            data: target,
-          },
-          ...prev,
-        ]);
+        const entry: TrashItem = {
+          id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          kind: "product",
+          name: target.name,
+          image: target.images[0],
+          deletedAt: new Date().toISOString(),
+          data: target,
+        };
+        setTrash((prev) => [entry, ...prev]);
+        pushTrashToSupabase(entry);
       }
       setProducts((prev) => prev.filter((p) => p.id !== id));
       setUserCarts((all) => {
@@ -1611,6 +1643,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
       }
       setTrash((prev) => prev.filter((t) => t.id !== trashId));
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(trashId)) {
+        void supabase.from("trash_items").delete().eq("id", trashId);
+      }
       showToast(`Restored "${entry.name}".`);
     },
     [trash, addProduct, addCategory, addCollection, addHeroSlide, showToast]
@@ -1619,6 +1655,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const permanentlyDeleteFromTrash = useCallback(
     (trashId: string) => {
       setTrash((prev) => prev.filter((t) => t.id !== trashId));
+      const supabase = getSupabaseClient();
+      if (supabase && isUuid(trashId)) {
+        void supabase.from("trash_items").delete().eq("id", trashId);
+      }
       showToast("Permanently deleted from Trash.", "info");
     },
     [showToast]
@@ -1626,8 +1666,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const emptyTrash = useCallback(() => {
     setTrash([]);
+    const supabase = getSupabaseClient();
+    if (supabase && isAdminAuthenticated) {
+      void supabase.from("trash_items").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+    }
     showToast("Trash emptied.", "info");
-  }, [showToast]);
+  }, [showToast, isAdminAuthenticated]);
 
   const submitContactForm = useCallback(
     (data: { name: string; email: string; phone: string; message: string }) => {
@@ -1647,6 +1691,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           message: data.message,
         });
       }
+
+      void fetch("/api/emails/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "new_enquiry",
+          name: data.name,
+          email: data.email,
+          phone: data.phone,
+          message: data.message,
+        }),
+      });
 
       showToast("Enquiry received. We will respond shortly.");
     },
