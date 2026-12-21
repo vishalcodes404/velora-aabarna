@@ -141,32 +141,6 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* Compact Brand + Explore strip on mobile so hero banner stays completely clean */}
-      <div className="flex items-center justify-between border-b border-[#DFD6C5] bg-[#102A25] px-4 py-3.5 text-[#F8F5EE] sm:hidden">
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full border border-[#C5A15B]/75 bg-[#073D35]">
-            <img
-              src="/images/velora-logo.jpg"
-              alt="Velora Aabarna"
-              className="h-full w-full object-cover"
-            />
-          </div>
-          <div>
-            <p className="font-serif text-sm tracking-[0.18em]">VELORA AABARNA</p>
-            <p className="text-[9px] uppercase tracking-[0.22em] text-[#DCC082]">
-              Timeless Adornment
-            </p>
-          </div>
-        </div>
-        <Link
-          href="/shop"
-          className="inline-flex items-center gap-1.5 border border-[#C5A15B] bg-[#073D35] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.18em] text-[#F8F5EE]"
-        >
-          <span>Explore</span>
-          <ArrowRight className="h-3 w-3" />
-        </Link>
-      </div>
-
       {/* 2. NEW ARRIVALS */}
       <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
         <div className="mb-12 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">

@@ -94,8 +94,8 @@ export default function AdminPage() {
     permanentlyDeleteFromTrash,
     emptyTrash,
     updateOrderStatus,
+    refreshAdminData,
     showToast,
-    resetDemoData,
   } = useStore();
 
   // Admin Login State
@@ -110,7 +110,6 @@ export default function AdminPage() {
   const [productSearch, setProductSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState<"All" | OrderStatus>("All");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDeleteProductId, setConfirmDeleteProductId] = useState<string | null>(null);
 
   // Product Form Modal
@@ -124,24 +123,24 @@ export default function AdminPage() {
   const [pStock, setPStock] = useState("10");
   const [pShortDesc, setPShortDesc] = useState("");
   const [pDesc, setPDesc] = useState("");
-  const [pImage, setPImage] = useState("/images/prod-necklace-1.jpg");
+  const [pImages, setPImages] = useState<string[]>([]);
   const [pVariants, setPVariants] = useState("Antique Gold Tone");
   const [pPublished, setPPublished] = useState(true);
 
   // Category Form State
   const [newCatName, setNewCatName] = useState("");
   const [newCatDesc, setNewCatDesc] = useState("");
-  const [newCatImg, setNewCatImg] = useState("/images/prod-necklace-1.jpg");
+  const [newCatImg, setNewCatImg] = useState("");
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
 
   // Collection Form State
   const [newColTitle, setNewColTitle] = useState("");
   const [newColSubtitle, setNewColSubtitle] = useState("");
-  const [newColImg, setNewColImg] = useState("/images/collection-bridal.jpg");
+  const [newColImg, setNewColImg] = useState("");
   const [editingColId, setEditingColId] = useState<string | null>(null);
 
   // Hero Slide Form State
-  const [newHeroImg, setNewHeroImg] = useState("/images/hero-campaign.jpg");
+  const [newHeroImg, setNewHeroImg] = useState("");
   const [newHeroAlt, setNewHeroAlt] = useState("");
 
   const readFileAsDataUrl = async (
@@ -220,7 +219,7 @@ export default function AdminPage() {
     setPStock("10");
     setPShortDesc("");
     setPDesc("");
-    setPImage("/images/prod-necklace-1.jpg");
+    setPImages([]);
     setPVariants("Antique Gold Tone");
     setPPublished(true);
     setProductModalOpen(true);
@@ -236,33 +235,49 @@ export default function AdminPage() {
     setPStock(String(prod.stock));
     setPShortDesc(prod.shortDescription);
     setPDesc(prod.description);
-    setPImage(prod.images[0] || "/images/prod-necklace-1.jpg");
+    setPImages(prod.images.filter(Boolean));
     setPVariants(prod.variants.join(", "));
     setPPublished(prod.published);
     setProductModalOpen(true);
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProductPhotoUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    slotIndex: number
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const result = await uploadMediaToSupabase(file, "products");
+    const applyUrl = (url: string) => {
+      setPImages((prev) => {
+        const next = [...prev];
+        next[slotIndex] = url;
+        return next.filter(Boolean);
+      });
+    };
     if (result.usedStorage && result.url) {
-      setPImage(result.url);
-      showToast("Product image uploaded to Supabase Storage.");
+      applyUrl(result.url);
+      showToast(`Photo ${slotIndex + 1} uploaded.`);
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") setPImage(reader.result);
+      if (typeof reader.result === "string") applyUrl(reader.result);
     };
     reader.readAsDataURL(file);
-    if (result.error) {
-      showToast(`Storage fallback used: ${result.error}`, "info");
-    }
+  };
+
+  const removeProductPhoto = (slotIndex: number) => {
+    setPImages((prev) => prev.filter((_, idx) => idx !== slotIndex));
   };
 
   const handleSaveProduct = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanImages = pImages.filter(Boolean);
+    if (cleanImages.length === 0) {
+      showToast("Please upload at least Photo 1 for the product.", "error");
+      return;
+    }
     const price = Number(pPrice) || 0;
     const previousPrice = pPrevPrice ? Number(pPrevPrice) : undefined;
     const stock = Math.max(0, Number(pStock) || 0);
@@ -281,7 +296,7 @@ export default function AdminPage() {
         stock,
         shortDescription: pShortDesc.trim() || pName.trim(),
         description: pDesc.trim() || pShortDesc.trim() || pName.trim(),
-        images: [pImage, ...editingProduct.images.slice(1)],
+        images: cleanImages,
         variants: variants.length > 0 ? variants : ["Standard"],
         published: pPublished,
       });
@@ -293,13 +308,13 @@ export default function AdminPage() {
         price,
         previousPrice,
         stock,
-        shortDescription: pShortDesc.trim() || `Demo ${pCategory.toLowerCase()} piece.`,
-        description: pDesc.trim() || pShortDesc.trim() || "Added via Demo Admin Dashboard.",
-        images: [pImage],
+        shortDescription: pShortDesc.trim() || pName.trim(),
+        description: pDesc.trim() || pShortDesc.trim() || pName.trim(),
+        images: cleanImages,
         variants: variants.length > 0 ? variants : ["Standard"],
         published: pPublished,
         isNewArrival: true,
-        specs: [{ label: "Source", value: "Added via Demo Admin" }],
+        specs: [{ label: "Collection", value: pCollection }],
         careInstructions: ["Store in a dry pouch away from moisture."],
       });
     }
@@ -309,6 +324,10 @@ export default function AdminPage() {
   const handleSaveCategory = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatName.trim()) return;
+    if (!newCatImg) {
+      showToast("Please upload a category image.", "error");
+      return;
+    }
     if (editingCatId) {
       updateCategory(editingCatId, {
         name: newCatName.trim(),
@@ -319,12 +338,13 @@ export default function AdminPage() {
     } else {
       addCategory({
         name: newCatName.trim(),
-        description: newCatDesc.trim() || "Curated demo category.",
+        description: newCatDesc.trim(),
         image: newCatImg,
       });
     }
     setNewCatName("");
     setNewCatDesc("");
+    setNewCatImg("");
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -430,7 +450,7 @@ export default function AdminPage() {
             />
             <div>
               <p className="font-serif text-base tracking-[0.14em] text-[#F8F5EE]">VELORA</p>
-              <p className="text-[9px] uppercase tracking-[0.24em] text-[#DCC082]">Demo Admin</p>
+              <p className="text-[9px] uppercase tracking-[0.24em] text-[#DCC082]">Admin Console</p>
             </div>
           </Link>
           <button
@@ -460,6 +480,9 @@ export default function AdminPage() {
               onClick={() => {
                 setActiveTab(id);
                 setSidebarOpen(false);
+                if (id === "enquiries" || id === "orders" || id === "customers") {
+                  void refreshAdminData();
+                }
               }}
               className={`flex w-full items-center gap-3 px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] transition ${
                 activeTab === id
@@ -481,14 +504,6 @@ export default function AdminPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>View Store</span>
           </Link>
-          <button
-            type="button"
-            onClick={() => setConfirmReset(true)}
-            className="flex w-full items-center gap-2.5 px-4 py-2.5 text-xs uppercase tracking-[0.14em] text-[#EEE7D8]/75 hover:text-[#DCC082]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset Demo Data</span>
-          </button>
           <button
             type="button"
             onClick={logoutAdmin}
@@ -515,7 +530,7 @@ export default function AdminPage() {
             <h1 className="font-serif text-2xl capitalize text-[#073D35]">{activeTab}</h1>
           </div>
           <span className="border border-[#C5A15B]/50 bg-[#EEE7D8] px-3 py-1 text-[10px] uppercase tracking-[0.16em] text-[#073D35]">
-            LocalStorage Demo Mode
+            Live Store Admin
           </span>
         </header>
 
@@ -527,7 +542,7 @@ export default function AdminPage() {
                 {[
                   { label: "Total Products", value: products.length },
                   { label: "Total Orders", value: orders.length },
-                  { label: "Demo Revenue", value: formatINR(demoRevenue) },
+                  { label: "Revenue", value: formatINR(demoRevenue) },
                   { label: "Pending Orders", value: pendingOrders },
                   { label: "Low Stock (≤5)", value: lowStockProducts.length },
                 ].map((kpi) => (
@@ -544,7 +559,7 @@ export default function AdminPage() {
                 {/* Stock by Category Bar Chart */}
                 <div className="border border-[#DFD6C5] bg-white p-6">
                   <h2 className="mb-5 font-serif text-xl text-[#073D35]">
-                    Demo Stock by Category
+                    Stock by Category
                   </h2>
                   <div className="space-y-3">
                     {categoryStats.map((c) => (
@@ -800,25 +815,20 @@ export default function AdminPage() {
                   onChange={(e) => setNewCatDesc(e.target.value)}
                   className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
                 />
-                <select
-                  value={newCatImg}
-                  onChange={(e) => setNewCatImg(e.target.value)}
-                  className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
-                >
-                  {GALLERY_IMAGE_OPTIONS.map((img) => (
-                    <option key={img.value} value={img.value}>
-                      Image: {img.label}
-                    </option>
-                  ))}
-                </select>
                 <div className="flex items-center gap-3">
-                  <img
-                    src={newCatImg}
-                    alt="Category preview"
-                    className="h-12 w-10 shrink-0 border border-[#DFD6C5] object-cover"
-                  />
-                  <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
-                    Upload Category Image
+                  {newCatImg ? (
+                    <img
+                      src={newCatImg}
+                      alt="Category preview"
+                      className="h-14 w-12 shrink-0 border border-[#DFD6C5] object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-12 shrink-0 items-center justify-center border border-dashed border-[#DFD6C5] bg-[#F8F5EE] text-[10px] text-[#81786B]">
+                      None
+                    </div>
+                  )}
+                  <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2.5 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
+                    {newCatImg ? "Change Category Photo" : "Upload Category Photo"}
                     <input
                       type="file"
                       accept="image/*"
@@ -895,6 +905,10 @@ export default function AdminPage() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!newColTitle.trim()) return;
+                  if (!newColImg) {
+                    showToast("Please upload a collection cover image.", "error");
+                    return;
+                  }
                   if (editingColId) {
                     updateCollection(editingColId, {
                       title: newColTitle.trim(),
@@ -911,6 +925,7 @@ export default function AdminPage() {
                   }
                   setNewColTitle("");
                   setNewColSubtitle("");
+                  setNewColImg("");
                 }}
                 className="h-fit space-y-4 border border-[#DFD6C5] bg-white p-6"
               >
@@ -931,25 +946,20 @@ export default function AdminPage() {
                   onChange={(e) => setNewColSubtitle(e.target.value)}
                   className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
                 />
-                <select
-                  value={newColImg}
-                  onChange={(e) => setNewColImg(e.target.value)}
-                  className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
-                >
-                  {GALLERY_IMAGE_OPTIONS.map((img) => (
-                    <option key={img.value} value={img.value}>
-                      Cover: {img.label}
-                    </option>
-                  ))}
-                </select>
                 <div className="flex items-center gap-3">
-                  <img
-                    src={newColImg}
-                    alt="Collection cover preview"
-                    className="h-14 w-12 shrink-0 border border-[#DFD6C5] object-cover"
-                  />
-                  <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
-                    Upload Cover Image
+                  {newColImg ? (
+                    <img
+                      src={newColImg}
+                      alt="Collection cover preview"
+                      className="h-14 w-12 shrink-0 border border-[#DFD6C5] object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-12 shrink-0 items-center justify-center border border-dashed border-[#DFD6C5] bg-[#F8F5EE] text-[10px] text-[#81786B]">
+                      None
+                    </div>
+                  )}
+                  <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2.5 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
+                    {newColImg ? "Change Cover Photo" : "Upload Cover Photo"}
                     <input
                       type="file"
                       accept="image/*"
@@ -1025,36 +1035,38 @@ export default function AdminPage() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (!newHeroImg) {
+                    showToast("Please upload a wide hero image first.", "error");
+                    return;
+                  }
                   addHeroSlide({
                     desktopSrc: newHeroImg,
                     mobileSrc: newHeroImg,
                     alt: newHeroAlt.trim() || "Velora Aabarna featured jewellery showcase",
                   });
                   setNewHeroAlt("");
+                  setNewHeroImg("");
                 }}
                 className="h-fit space-y-4 border border-[#DFD6C5] bg-white p-6"
               >
                 <h2 className="font-serif text-xl text-[#073D35]">Add Hero Slide</h2>
-                <select
-                  value={newHeroImg}
-                  onChange={(e) => setNewHeroImg(e.target.value)}
-                  className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-3 py-2 text-sm"
-                >
-                  <option value="/images/hero-campaign.jpg">Hero Campaign (Wide)</option>
-                  {GALLERY_IMAGE_OPTIONS.map((img) => (
-                    <option key={img.value} value={img.value}>
-                      {img.label}
-                    </option>
-                  ))}
-                </select>
+                <p className="text-xs text-[#81786B]">
+                  Upload wide landscape hero campaign images (recommended 16:9 ratio).
+                </p>
                 <div className="flex items-center gap-3">
-                  <img
-                    src={newHeroImg}
-                    alt="Hero slide preview"
-                    className="h-14 w-20 shrink-0 border border-[#DFD6C5] bg-[#04211c] object-cover"
-                  />
-                  <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
-                    Upload Hero Image
+                  {newHeroImg ? (
+                    <img
+                      src={newHeroImg}
+                      alt="Hero slide preview"
+                      className="h-14 w-24 shrink-0 border border-[#DFD6C5] bg-[#04211c] object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-24 shrink-0 items-center justify-center border border-dashed border-[#DFD6C5] bg-[#F8F5EE] text-[10px] text-[#81786B]">
+                      16:9
+                    </div>
+                  )}
+                  <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2.5 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
+                    {newHeroImg ? "Change Hero Image" : "Upload Hero Image"}
                     <input
                       type="file"
                       accept="image/*"
@@ -1135,6 +1147,19 @@ export default function AdminPage() {
           {/* CONTACT ENQUIRIES */}
           {activeTab === "enquiries" && (
             <div className="space-y-4">
+              <div className="flex items-center justify-between border border-[#DFD6C5] bg-white px-5 py-3.5">
+                <p className="text-xs text-[#81786B]">
+                  Live customer enquiries from the Contact page (auto-updates in real time).
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void refreshAdminData()}
+                  className="inline-flex items-center gap-1.5 border border-[#073D35] px-3.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Refresh</span>
+                </button>
+              </div>
               {contactSubmissions.length === 0 ? (
                 <div className="border border-[#DFD6C5] bg-white p-12 text-center text-sm text-[#81786B]">
                   No customer enquiries yet. Submissions from the Contact Us page will appear here.
@@ -1255,7 +1280,7 @@ export default function AdminPage() {
                     <th className="px-4 py-3">Customer</th>
                     <th className="px-4 py-3">Email</th>
                     <th className="px-4 py-3">Phone</th>
-                    <th className="px-4 py-3">Demo Orders</th>
+                    <th className="px-4 py-3">Orders</th>
                     <th className="px-4 py-3">Total Spend</th>
                   </tr>
                 </thead>
@@ -1376,7 +1401,7 @@ export default function AdminPage() {
 
               <div>
                 <label className="mb-1 block text-xs uppercase tracking-[0.12em] text-[#81786B]">
-                  Demo Stock Quantity *
+                  Stock Quantity *
                 </label>
                 <input
                   type="number"
@@ -1400,25 +1425,53 @@ export default function AdminPage() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs uppercase tracking-[0.12em] text-[#81786B]">
-                  Product Image (Choose or Upload)
+                <label className="mb-2 block text-xs uppercase tracking-[0.12em] text-[#81786B]">
+                  Product Photos (Upload Photo 1, then Photo 2 appears automatically)
                 </label>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <select
-                    value={pImage}
-                    onChange={(e) => setPImage(e.target.value)}
-                    className="flex-1 border border-[#DFD6C5] bg-white px-3 py-2 text-sm"
-                  >
-                    {GALLERY_IMAGE_OPTIONS.map((img) => (
-                      <option key={img.value} value={img.value}>
-                        {img.label}
-                      </option>
-                    ))}
-                  </select>
-                  <label className="cursor-pointer border border-[#073D35] px-4 py-2 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
-                    Upload Image
-                    <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
-                  </label>
+                <div className="space-y-2.5">
+                  {Array.from({ length: Math.min(6, pImages.length + 1) }).map((_, slotIdx) => {
+                    const currentUrl = pImages[slotIdx];
+                    return (
+                      <div
+                        key={slotIdx}
+                        className="flex items-center gap-3 border border-[#DFD6C5] bg-white p-2.5"
+                      >
+                        <span className="w-16 shrink-0 text-[11px] font-medium uppercase tracking-[0.12em] text-[#073D35]">
+                          Photo {slotIdx + 1}
+                        </span>
+                        {currentUrl ? (
+                          <img
+                            src={currentUrl}
+                            alt={`Product photo ${slotIdx + 1}`}
+                            className="h-12 w-10 shrink-0 border border-[#DFD6C5] object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-12 w-10 shrink-0 items-center justify-center border border-dashed border-[#DFD6C5] bg-[#F8F5EE] text-[10px] text-[#81786B]">
+                            —
+                          </div>
+                        )}
+                        <label className="flex-1 cursor-pointer border border-[#073D35] px-3 py-2 text-center text-xs uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-white">
+                          {currentUrl ? `Replace Photo ${slotIdx + 1}` : `Upload Photo ${slotIdx + 1}`}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => void handleProductPhotoUpload(e, slotIdx)}
+                            className="hidden"
+                          />
+                        </label>
+                        {currentUrl && (
+                          <button
+                            type="button"
+                            onClick={() => removeProductPhoto(slotIdx)}
+                            aria-label={`Remove photo ${slotIdx + 1}`}
+                            className="border border-red-200 p-2 text-red-700 hover:bg-red-50"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1543,38 +1596,6 @@ export default function AdminPage() {
                 className="bg-red-700 px-4 py-2 text-xs uppercase text-white"
               >
                 Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Reset Demo Data Confirmation Dialog */}
-      {confirmReset && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-sm bg-[#F8F5EE] p-6 text-center shadow-xl">
-            <RotateCcw className="mx-auto h-9 w-9 text-[#073D35]" />
-            <h3 className="mt-3 font-serif text-xl text-[#073D35]">Reset Demo Data?</h3>
-            <p className="mt-2 text-xs text-[#81786B]">
-              Restores all sample products, categories, customers, and orders back to initial defaults.
-            </p>
-            <div className="mt-5 flex justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="border border-[#DFD6C5] px-4 py-2 text-xs uppercase"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  resetDemoData();
-                  setConfirmReset(false);
-                }}
-                className="bg-[#073D35] px-4 py-2 text-xs uppercase text-[#F8F5EE]"
-              >
-                Reset Defaults
               </button>
             </div>
           </div>

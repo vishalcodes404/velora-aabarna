@@ -89,16 +89,16 @@ export default function Navbar() {
                 className="h-full w-full object-cover"
               />
             </div>
-            <div className="hidden flex-col sm:flex">
+            <div className="flex flex-col">
               <span
-                className={`font-serif text-lg font-medium tracking-[0.22em] leading-none transition-colors ${
+                className={`font-serif text-sm font-medium tracking-[0.14em] leading-none transition-colors sm:text-lg sm:tracking-[0.22em] ${
                   solidHeader ? "text-[#073D35]" : "text-[#F8F5EE]"
                 }`}
               >
-                VELORA AABARNA
+                Velora Aabarna
               </span>
               <span
-                className={`mt-1 text-[9px] uppercase tracking-[0.28em] ${
+                className={`mt-1 hidden text-[9px] uppercase tracking-[0.28em] sm:block ${
                   solidHeader ? "text-[#81786B]" : "text-[#DCC082]"
                 }`}
               >

@@ -178,6 +178,7 @@ interface StoreContextValue {
   // Contact form
   submitContactForm: (data: { name: string; email: string; phone: string; message: string }) => void;
   deleteContactSubmission: (id: string) => void;
+  refreshAdminData: () => Promise<void>;
 
   // Reset
   resetDemoData: () => void;
@@ -329,21 +330,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (privateData.wishlistIds && privateData.wishlistIds.length > 0) {
           setUserWishlists((all) => ({ ...all, [user.id]: privateData.wishlistIds || [] }));
         }
-        if (privateData.orders && privateData.orders.length > 0) {
+        if (privateData.orders) {
           setOrders(privateData.orders);
         }
         if (isAdmin && privateData.enquiries) {
           setContactSubmissions(privateData.enquiries);
         }
-        if (isAdmin && privateData.customers && privateData.customers.length > 0) {
-          setCustomers((prev) => {
-            const byId = new Map(prev.map((c) => [c.id, c]));
-            for (const p of privateData.customers || []) {
-              const existing = byId.get(p.id);
-              byId.set(p.id, existing ? { ...existing, ...p, addresses: existing.addresses } : p);
-            }
-            return Array.from(byId.values());
-          });
+        if (isAdmin && privateData.customers) {
+          // Use strictly real Supabase profiles (no fake demo customers mixed in)
+          setCustomers(
+            privateData.customers.map((p) => ({
+              ...p,
+              addresses: p.id === user.id ? privateData.addresses || [] : [],
+            }))
+          );
         }
       }
     };
@@ -1673,6 +1673,51 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  // Subscribe to realtime contact enquiries & orders when admin is authenticated
+  useEffect(() => {
+    if (!isAdminAuthenticated) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    const channel = supabase
+      .channel("velora-admin-realtime")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "contact_enquiries" },
+        (payload) => {
+          const e = payload.new as Record<string, unknown>;
+          const incoming: ContactSubmission = {
+            id: String(e.id),
+            name: String(e.name || ""),
+            email: String(e.email || ""),
+            phone: String(e.phone || ""),
+            message: String(e.message || ""),
+            createdAt: String(e.created_at || new Date().toISOString()),
+          };
+          setContactSubmissions((prev) =>
+            prev.some((x) => x.id === incoming.id) ? prev : [incoming, ...prev]
+          );
+          showToast(`New enquiry from ${incoming.name}!`, "info");
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [isAdminAuthenticated, showToast]);
+
+  const refreshAdminData = useCallback(async () => {
+    if (!isAdminAuthenticated || !currentCustomerId) return;
+    const privateData = await loadPrivateDataFromSupabase(currentCustomerId, true);
+    if (!privateData) return;
+    if (privateData.orders) setOrders(privateData.orders);
+    if (privateData.enquiries) setContactSubmissions(privateData.enquiries);
+    if (privateData.customers) {
+      setCustomers(privateData.customers);
+    }
+  }, [isAdminAuthenticated, currentCustomerId]);
+
   const resetDemoData = useCallback(() => {
     setProducts(INITIAL_PRODUCTS);
     setCategories(INITIAL_CATEGORIES);
@@ -1761,6 +1806,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     emptyTrash,
     submitContactForm,
     deleteContactSubmission,
+    refreshAdminData,
     resetDemoData,
   };
 
