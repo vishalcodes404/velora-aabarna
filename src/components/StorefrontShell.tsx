@@ -9,6 +9,7 @@ import ToastHost from "@/components/ToastHost";
 import CinematicIntro from "@/components/CinematicIntro";
 import ProductTransitionOverlay from "@/components/ProductTransitionOverlay";
 import WhatsAppButton from "@/components/WhatsAppButton";
+import LoginPromptModal from "@/components/LoginPromptModal";
 
 export default function StorefrontShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -33,6 +34,7 @@ export default function StorefrontShell({ children }: { children: React.ReactNod
       <QuickViewModal />
       <ProductTransitionOverlay />
       <WhatsAppButton />
+      <LoginPromptModal />
       <ToastHost />
     </div>
   );

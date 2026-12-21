@@ -6,7 +6,33 @@ import { useStore } from "@/context/StoreContext";
 import { formatINR } from "@/lib/format";
 
 export default function WishlistPage() {
-  const { wishlist, products, toggleWishlist, moveWishlistToCart } = useStore();
+  const { wishlist, products, currentCustomer, toggleWishlist, moveWishlistToCart } = useStore();
+
+  if (!currentCustomer) {
+    return (
+      <div className="min-h-[75vh] bg-[#F8F5EE]">
+        <div className="border-b border-[#DFD6C5] bg-[#102A25] py-12 text-center text-[#F8F5EE]">
+          <p className="text-[11px] uppercase tracking-[0.28em] text-[#DCC082]">Saved Pieces</p>
+          <h1 className="mt-2 font-serif text-4xl font-light">Your Wishlist</h1>
+        </div>
+        <div className="mx-auto max-w-md px-4 py-16 text-center">
+          <div className="border border-[#DFD6C5] bg-[#EEE7D8]/45 px-6 py-14">
+            <Heart className="mx-auto h-10 w-10 text-[#073D35]/50" strokeWidth={1.3} />
+            <h2 className="mt-4 font-serif text-2xl text-[#073D35]">Sign In to View Wishlist</h2>
+            <p className="mt-2 text-sm text-[#81786B]">
+              Please sign in to save and access your personal jewellery wishlist.
+            </p>
+            <Link
+              href="/account"
+              className="mt-6 inline-block bg-[#073D35] px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-[#F8F5EE] hover:bg-[#102A25]"
+            >
+              Sign In / Register
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const savedProducts = products.filter((p) => wishlist.includes(p.id));
 

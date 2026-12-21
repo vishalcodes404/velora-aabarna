@@ -28,16 +28,22 @@ export default function HomePage() {
   const safeHeroIndex = heroSlides.length > 0 ? heroIndex % heroSlides.length : 0;
 
   const publishedProducts = products.filter((p) => p.published);
-  const bestsellers = publishedProducts.filter((p) => p.isBestseller).slice(0, 4);
-  const newArrivals = publishedProducts.filter((p) => p.isNewArrival).slice(0, 4);
+  const bestsellers = [
+    ...publishedProducts.filter((p) => p.isBestseller),
+    ...publishedProducts.filter((p) => !p.isBestseller),
+  ].slice(0, 12);
+  const newArrivals = [
+    ...publishedProducts.filter((p) => p.isNewArrival),
+    ...publishedProducts.filter((p) => !p.isNewArrival),
+  ].slice(0, 12);
   const scrollingTestimonials = [...SAMPLE_TESTIMONIALS, ...SAMPLE_TESTIMONIALS];
 
   return (
     <div className="bg-[#F8F5EE] text-[#24231F]">
-      {/* 1. HERO CAMPAIGN — 4-IMAGE SCROLLING SHOWCASE */}
+      {/* 1. HERO CAMPAIGN — FULL LANDSCAPE ON MOBILE, FULL-BLEED ON DESKTOP */}
       <section
         aria-label="Featured Jewellery Showcase"
-        className="relative h-[68vh] min-h-[440px] w-full overflow-hidden bg-[#073D35] sm:h-[78vh] lg:h-[84vh]"
+        className="relative aspect-[16/9] w-full overflow-hidden bg-[#073D35] sm:aspect-auto sm:h-[78vh] lg:h-[84vh]"
       >
         <div
           className="flex h-full w-full transition-transform duration-700 ease-out"
@@ -48,25 +54,23 @@ export default function HomePage() {
               <img
                 src={slide.desktopSrc}
                 alt={slide.alt}
-                loading={idx === 0 ? "eager" : "lazy"}
-                fetchPriority={idx === 0 ? "high" : "low"}
-                decoding={idx === 0 ? "sync" : "async"}
+                loading="eager"
+                decoding="sync"
                 className="hidden h-full w-full object-cover object-center md:block"
               />
               <img
                 src={slide.mobileSrc || slide.desktopSrc}
                 alt={slide.alt}
-                loading={idx === 0 ? "eager" : "lazy"}
-                fetchPriority={idx === 0 ? "high" : "low"}
-                decoding={idx === 0 ? "sync" : "async"}
+                loading="eager"
+                decoding="sync"
                 className="block h-full w-full object-cover object-center md:hidden"
               />
             </div>
           ))}
         </div>
 
-        {/* Bottom-Left Logo + Brand Name + Explore Button Below */}
-        <div className="absolute bottom-6 left-5 z-20 flex flex-col items-start gap-4 sm:bottom-10 sm:left-10">
+        {/* Bottom-Left Logo + Brand Name + Explore Button (Desktop / Tablet overlay) */}
+        <div className="absolute bottom-6 left-5 z-20 hidden flex-col items-start gap-4 sm:bottom-10 sm:left-10 sm:flex">
           <Link
             href="/"
             aria-label="Velora Aabarna"
@@ -128,15 +132,40 @@ export default function HomePage() {
                   type="button"
                   onClick={() => setHeroIndex(idx)}
                   aria-label={`View hero slide ${idx + 1}`}
-                  className={`h-2 rounded-full transition-all duration-300 ${
-                    safeHeroIndex === idx ? "w-7 bg-[#C5A15B]" : "w-2 bg-[#F8F5EE]/60 hover:bg-[#F8F5EE]"
-                  }`}
+                  className={`h-2 rounded-full transition-all duration-300 ${safeHeroIndex === idx ? "w-7 bg-[#C5A15B]" : "w-2 bg-[#F8F5EE]/60 hover:bg-[#F8F5EE]"
+                    }`}
                 />
               ))}
             </div>
           </>
         )}
       </section>
+
+      {/* Compact Brand + Explore strip on mobile so hero banner stays completely clean */}
+      <div className="flex items-center justify-between border-b border-[#DFD6C5] bg-[#102A25] px-4 py-3.5 text-[#F8F5EE] sm:hidden">
+        <div className="flex items-center gap-3">
+          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full border border-[#C5A15B]/75 bg-[#073D35]">
+            <img
+              src="/images/velora-logo.jpg"
+              alt="Velora Aabarna"
+              className="h-full w-full object-cover"
+            />
+          </div>
+          <div>
+            <p className="font-serif text-sm tracking-[0.18em]">VELORA AABARNA</p>
+            <p className="text-[9px] uppercase tracking-[0.22em] text-[#DCC082]">
+              Timeless Adornment
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/shop"
+          className="inline-flex items-center gap-1.5 border border-[#C5A15B] bg-[#073D35] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.18em] text-[#F8F5EE]"
+        >
+          <span>Explore</span>
+          <ArrowRight className="h-3 w-3" />
+        </Link>
+      </div>
 
       {/* 2. NEW ARRIVALS */}
       <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">

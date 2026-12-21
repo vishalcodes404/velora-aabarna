@@ -324,7 +324,21 @@ export default function CheckoutPage() {
 
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
 
-        {cart.length === 0 ? (
+        {!currentCustomer ? (
+          <div className="mx-auto max-w-md border border-[#DFD6C5] bg-[#EEE7D8]/40 px-6 py-16 text-center">
+            <Lock className="mx-auto h-10 w-10 text-[#073D35]/60" strokeWidth={1.4} />
+            <h2 className="mt-4 font-serif text-2xl text-[#073D35]">Sign In to Checkout</h2>
+            <p className="mt-2 text-sm text-[#81786B]">
+              Please sign in to your account before placing an order.
+            </p>
+            <Link
+              href="/account"
+              className="mt-6 inline-block bg-[#073D35] px-7 py-3 text-xs uppercase tracking-[0.18em] text-[#F8F5EE]"
+            >
+              Sign In / Register
+            </Link>
+          </div>
+        ) : cart.length === 0 ? (
           <div className="mx-auto max-w-md border border-[#DFD6C5] bg-[#EEE7D8]/40 px-6 py-16 text-center">
             <h2 className="font-serif text-2xl text-[#073D35]">Your bag is empty</h2>
             <p className="mt-2 text-sm text-[#81786B]">Add a piece before proceeding to checkout.</p>

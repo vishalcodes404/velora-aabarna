@@ -23,6 +23,7 @@ import type {
   OrderStatus,
   PaymentMethod,
   Product,
+  TrashItem,
 } from "@/types/store";
 import { calculateDelivery, generateOrderId, slugify } from "@/lib/format";
 import { getSupabaseClient } from "@/lib/supabaseClient";
@@ -48,6 +49,7 @@ const STORAGE_KEYS = {
   contacts: "va_demo_contacts_v1",
   collections: "va_demo_collections_v1",
   heroSlides: "va_demo_hero_slides_v1",
+  trash: "va_admin_trash_v1",
 };
 
 const GUEST_KEY = "guest";
@@ -98,11 +100,15 @@ interface StoreContextValue {
   quickViewProduct: Product | null;
   toasts: ToastMessage[];
   isProductLoading: boolean;
+  loginPromptReason: string | null;
+  trash: TrashItem[];
 
   // UI controls
   setCartOpen: (open: boolean) => void;
   setQuickViewProduct: (product: Product | null) => void;
   navigateToProduct: (productId: string) => void;
+  openLoginPrompt: (reason?: string) => void;
+  closeLoginPrompt: () => void;
   showToast: (message: string, type?: ToastMessage["type"]) => void;
   dismissToast: (id: string) => void;
 
@@ -164,6 +170,11 @@ interface StoreContextValue {
   deleteHeroSlide: (id: string) => void;
   moveHeroSlide: (id: string, direction: "up" | "down") => void;
 
+  // Admin Trash / Restore
+  restoreFromTrash: (trashId: string) => void;
+  permanentlyDeleteFromTrash: (trashId: string) => void;
+  emptyTrash: () => void;
+
   // Contact form
   submitContactForm: (data: { name: string; email: string; phone: string; message: string }) => void;
   deleteContactSubmission: (id: string) => void;
@@ -212,6 +223,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isProductLoading, setIsProductLoading] = useState(false);
+  const [loginPromptReason, setLoginPromptReason] = useState<string | null>(null);
+  const [trash, setTrash] = useState<TrashItem[]>([]);
 
   // Initial hydration from LocalStorage
   useEffect(() => {
@@ -223,8 +236,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setUserWishlists(readLS(STORAGE_KEYS.userWishlists, {}));
     setCustomers(readLS(STORAGE_KEYS.customers, INITIAL_CUSTOMERS));
     setCurrentCustomerId(readLS(STORAGE_KEYS.currentCustomerId, null));
-    setOrders(readLS(STORAGE_KEYS.orders, INITIAL_ORDERS));
+    const savedCustId = readLS<string | null>(STORAGE_KEYS.currentCustomerId, null);
+    setOrders(savedCustId ? readLS(STORAGE_KEYS.orders, []) : []);
     setContactSubmissions(readLS(STORAGE_KEYS.contacts, []));
+    setTrash(readLS(STORAGE_KEYS.trash, []));
     setIsHydrated(true);
 
     // Load authoritative public catalogue from Supabase (if tables are seeded)
@@ -347,6 +362,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } else if (event === "SIGNED_OUT") {
         setCurrentCustomerId(null);
         setIsAdminAuthenticated(false);
+        setOrders([]);
       }
     });
 
@@ -406,6 +422,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     writeLS(STORAGE_KEYS.contacts, contactSubmissions);
   }, [contactSubmissions, isHydrated]);
 
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeLS(STORAGE_KEYS.trash, trash);
+  }, [trash, isHydrated]);
+
   // Never persist admin auth flag to LocalStorage — verified strictly via Supabase Auth + RLS role
   useEffect(() => {
     if (!isHydrated) return;
@@ -438,6 +459,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [router]
   );
+
+  const openLoginPrompt = useCallback((reason?: string) => {
+    setLoginPromptReason(
+      reason || "Sign in to enjoy your personal bag, wishlist, and order tracking."
+    );
+  }, []);
+
+  const closeLoginPrompt = useCallback(() => {
+    setLoginPromptReason(null);
+  }, []);
 
   const currentCustomer = useMemo(
     () => customers.find((c) => c.id === currentCustomerId) || null,
@@ -512,6 +543,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addToCart = useCallback(
     (productId: string, variant?: string, quantity = 1, openDrawer = true) => {
+      if (!currentCustomerId) {
+        openLoginPrompt("Please sign in to add jewellery to your shopping bag.");
+        return;
+      }
       const product = products.find((p) => p.id === productId);
       if (!product) return;
       if (product.stock <= 0) {
@@ -555,7 +590,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       showToast(`${product.name} added to your bag.`);
       if (openDrawer) setCartOpen(true);
     },
-    [products, showToast, updateActiveCart, currentCustomerId]
+    [products, showToast, updateActiveCart, currentCustomerId, openLoginPrompt]
   );
 
   const removeFromCart = useCallback(
@@ -623,6 +658,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Wishlist actions
   const toggleWishlist = useCallback(
     (productId: string) => {
+      if (!currentCustomerId) {
+        openLoginPrompt("Please sign in to save pieces to your wishlist.");
+        return;
+      }
       const product = products.find((p) => p.id === productId);
       const alreadySaved = wishlist.includes(productId);
       updateActiveWishlist((prev) => {
@@ -657,7 +696,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [products, wishlist, showToast, updateActiveWishlist, currentCustomerId]
+    [products, wishlist, showToast, updateActiveWishlist, currentCustomerId, openLoginPrompt]
   );
 
   const isInWishlist = useCallback((productId: string) => wishlist.includes(productId), [wishlist]);
@@ -945,6 +984,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void supabase.auth.signOut();
     }
     setCurrentCustomerId(null);
+    setOrders([]);
+    setCartOpen(false);
     showToast("Signed out of your account.", "info");
   }, [showToast]);
 
@@ -1178,6 +1219,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteProduct = useCallback(
     (id: string) => {
+      const target = products.find((p) => p.id === id);
+      if (target) {
+        setTrash((prev) => [
+          {
+            id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: "product",
+            name: target.name,
+            image: target.images[0],
+            deletedAt: new Date().toISOString(),
+            data: target,
+          },
+          ...prev,
+        ]);
+      }
       setProducts((prev) => prev.filter((p) => p.id !== id));
       setUserCarts((all) => {
         const next: Record<string, CartItem[]> = {};
@@ -1203,9 +1258,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             if (error) showToast(`Supabase delete error: ${error.message}`, "error");
           });
       }
-      showToast("Product removed from catalogue.", "info");
+      showToast("Moved product to Deleted Trash. You can restore it anytime.", "info");
     },
-    [showToast]
+    [showToast, products]
   );
 
   const toggleProductPublished = useCallback(
@@ -1299,6 +1354,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCategory = useCallback(
     (id: string) => {
+      const target = categories.find((c) => c.id === id);
+      if (target) {
+        setTrash((prev) => [
+          {
+            id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: "category",
+            name: target.name,
+            image: target.image,
+            deletedAt: new Date().toISOString(),
+            data: target,
+          },
+          ...prev,
+        ]);
+      }
       setCategories((prev) => prev.filter((c) => c.id !== id));
       const supabase = getSupabaseClient();
       if (supabase && isUuid(id)) {
@@ -1310,9 +1379,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             if (error) showToast(`Supabase category delete error: ${error.message}`, "error");
           });
       }
-      showToast("Category deleted.", "info");
+      showToast("Moved category to Deleted Trash.", "info");
     },
-    [showToast]
+    [showToast, categories]
   );
 
   // Admin collection CRUD (synced directly to Supabase public.collections)
@@ -1394,6 +1463,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCollection = useCallback(
     (id: string) => {
+      const target = collections.find((c) => c.id === id);
+      if (target) {
+        setTrash((prev) => [
+          {
+            id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: "collection",
+            name: target.title,
+            image: target.image,
+            deletedAt: new Date().toISOString(),
+            data: target,
+          },
+          ...prev,
+        ]);
+      }
       setCollections((prev) => prev.filter((c) => c.id !== id));
       const supabase = getSupabaseClient();
       if (supabase && isUuid(id)) {
@@ -1405,9 +1488,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             if (error) showToast(`Supabase collection delete error: ${error.message}`, "error");
           });
       }
-      showToast("Collection deleted.", "info");
+      showToast("Moved collection to Deleted Trash.", "info");
     },
-    [showToast]
+    [showToast, collections]
   );
 
   // Admin hero slide CRUD (synced directly to Supabase public.hero_slides)
@@ -1447,6 +1530,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteHeroSlide = useCallback(
     (id: string) => {
+      const target = heroSlides.find((s) => s.id === id);
+      if (target) {
+        setTrash((prev) => [
+          {
+            id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: "hero",
+            name: target.alt || "Hero Slide",
+            image: target.desktopSrc,
+            deletedAt: new Date().toISOString(),
+            data: target,
+          },
+          ...prev,
+        ]);
+      }
       setHeroSlides((prev) => prev.filter((s) => s.id !== id));
       const supabase = getSupabaseClient();
       if (supabase && isUuid(id)) {
@@ -1458,9 +1555,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             if (error) showToast(`Supabase hero delete error: ${error.message}`, "error");
           });
       }
-      showToast("Hero slide removed.", "info");
+      showToast("Moved hero slide to Deleted Trash.", "info");
     },
-    [showToast]
+    [showToast, heroSlides]
   );
 
   const moveHeroSlide = useCallback((id: string, direction: "up" | "down") => {
@@ -1487,6 +1584,50 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return copy;
     });
   }, []);
+
+  const restoreFromTrash = useCallback(
+    (trashId: string) => {
+      const entry = trash.find((t) => t.id === trashId);
+      if (!entry) return;
+      if (entry.kind === "product") {
+        const prod = entry.data as Product;
+        const { id: _oldId, slug: _oldSlug, createdAt: _oldDate, ...rest } = prod;
+        void _oldId;
+        void _oldSlug;
+        void _oldDate;
+        addProduct(rest);
+      } else if (entry.kind === "category") {
+        const cat = entry.data as Category;
+        addCategory({ name: cat.name, description: cat.description, image: cat.image });
+      } else if (entry.kind === "collection") {
+        const col = entry.data as CollectionItem;
+        addCollection({ title: col.title, subtitle: col.subtitle, image: col.image });
+      } else if (entry.kind === "hero") {
+        const slide = entry.data as HeroSlide;
+        addHeroSlide({
+          desktopSrc: slide.desktopSrc,
+          mobileSrc: slide.mobileSrc,
+          alt: slide.alt,
+        });
+      }
+      setTrash((prev) => prev.filter((t) => t.id !== trashId));
+      showToast(`Restored "${entry.name}".`);
+    },
+    [trash, addProduct, addCategory, addCollection, addHeroSlide, showToast]
+  );
+
+  const permanentlyDeleteFromTrash = useCallback(
+    (trashId: string) => {
+      setTrash((prev) => prev.filter((t) => t.id !== trashId));
+      showToast("Permanently deleted from Trash.", "info");
+    },
+    [showToast]
+  );
+
+  const emptyTrash = useCallback(() => {
+    setTrash([]);
+    showToast("Trash emptied.", "info");
+  }, [showToast]);
 
   const submitContactForm = useCallback(
     (data: { name: string; email: string; phone: string; message: string }) => {
@@ -1572,9 +1713,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     quickViewProduct,
     toasts,
     isProductLoading,
+    loginPromptReason,
+    trash,
     setCartOpen,
     setQuickViewProduct,
     navigateToProduct,
+    openLoginPrompt,
+    closeLoginPrompt,
     showToast,
     dismissToast,
     addToCart,
@@ -1611,6 +1756,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addHeroSlide,
     deleteHeroSlide,
     moveHeroSlide,
+    restoreFromTrash,
+    permanentlyDeleteFromTrash,
+    emptyTrash,
     submitContactForm,
     deleteContactSubmission,
     resetDemoData,

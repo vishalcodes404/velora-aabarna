@@ -10,7 +10,11 @@ import {
   Heart,
   Minus,
   Plus,
+  RotateCcw,
   ShoppingBag,
+  X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { formatINR } from "@/lib/format";
@@ -19,7 +23,15 @@ import ProductCard from "@/components/ProductCard";
 export default function ProductDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { products, addToCart, toggleWishlist, isInWishlist, isHydrated } = useStore();
+  const {
+    products,
+    addToCart,
+    toggleWishlist,
+    isInWishlist,
+    isHydrated,
+    currentCustomer,
+    openLoginPrompt,
+  } = useStore();
 
   const productId = typeof params.id === "string" ? params.id : "";
   const product = useMemo(
@@ -33,6 +45,27 @@ export default function ProductDetailPage() {
   const [openAccordion, setOpenAccordion] = useState<
     "specs" | "care" | "shipping" | "return" | "privacy" | "terms" | null
   >("specs");
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    if (!lightboxOpen) {
+      setZoomScale(1);
+      setPan({ x: 0, y: 0 });
+    }
+  }, [lightboxOpen, activeImage]);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxOpen]);
 
   useEffect(() => {
     if (product) {
@@ -82,13 +115,22 @@ export default function ProductDetailPage() {
       <section className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:px-8">
         {/* Gallery */}
         <div className="space-y-4">
-          <div className="aspect-[3/4] w-full overflow-hidden bg-[#EEE7D8]">
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(true)}
+            aria-label="Tap to zoom product image"
+            className="group relative block aspect-[3/4] w-full cursor-zoom-in overflow-hidden bg-[#EEE7D8] text-left"
+          >
             <img
               src={product.images[activeImage] || product.images[0]}
               alt={product.name}
-              className="h-full w-full object-cover transition-all duration-500"
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
-          </div>
+            <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-[#04211c]/70 px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] text-[#F8F5EE] backdrop-blur-sm">
+              <ZoomIn className="h-3.5 w-3.5" />
+              <span>Tap to Zoom</span>
+            </span>
+          </button>
           {product.images.length > 1 && (
             <div className="flex gap-3 overflow-x-auto pb-1">
               {product.images.map((img, i) => (
@@ -217,6 +259,10 @@ export default function ProductDetailPage() {
             type="button"
             disabled={outOfStock}
             onClick={() => {
+              if (!currentCustomer) {
+                openLoginPrompt("Please sign in to place an order.");
+                return;
+              }
               addToCart(product.id, selectedVariant, quantity, false);
               router.push("/checkout");
             }}
@@ -354,6 +400,114 @@ export default function ProductDetailPage() {
             </div>
           </div>
         </section>
+      )}
+
+      {/* Fullscreen Interactive Zoom Lightbox */}
+      {lightboxOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Zoomed product image viewer"
+          className="fixed inset-0 z-[100] flex flex-col bg-[#04211c]/95 text-[#F8F5EE] backdrop-blur-sm"
+        >
+          {/* Top Controls */}
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
+            <p className="truncate font-serif text-lg tracking-wide">{product.name}</p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setZoomScale((s) => Math.max(1, Number((s - 0.5).toFixed(1))))}
+                aria-label="Zoom out"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 hover:bg-white/10"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </button>
+              <span className="min-w-[44px] text-center text-xs">{Math.round(zoomScale * 100)}%</span>
+              <button
+                type="button"
+                onClick={() => setZoomScale((s) => Math.min(3.5, Number((s + 0.5).toFixed(1))))}
+                aria-label="Zoom in"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 hover:bg-white/10"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setZoomScale(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+                aria-label="Reset zoom"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 hover:bg-white/10"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                aria-label="Close image viewer"
+                className="ml-2 flex h-9 w-9 items-center justify-center rounded-full bg-[#C5A15B] text-[#102A25] hover:bg-[#DCC082]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Interactive Zoom Canvas */}
+          <div
+            className={`relative flex flex-1 items-center justify-center overflow-hidden p-4 ${
+              zoomScale > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
+            }`}
+            onDoubleClick={() => {
+              if (zoomScale > 1) {
+                setZoomScale(1);
+                setPan({ x: 0, y: 0 });
+              } else {
+                setZoomScale(2);
+              }
+            }}
+            onPointerDown={(e) => {
+              if (zoomScale <= 1) return;
+              setDragging(true);
+              setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+            }}
+            onPointerMove={(e) => {
+              if (!dragging || zoomScale <= 1) return;
+              setPan({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
+            }}
+            onPointerUp={() => setDragging(false)}
+            onPointerLeave={() => setDragging(false)}
+          >
+            <img
+              src={product.images[activeImage] || product.images[0]}
+              alt={product.name}
+              draggable={false}
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoomScale})`,
+                transition: dragging ? "none" : "transform 0.2s ease-out",
+              }}
+              className="max-h-full max-w-full select-none object-contain"
+            />
+          </div>
+
+          {/* Thumbnail Switcher */}
+          {product.images.length > 1 && (
+            <div className="flex justify-center gap-3 border-t border-white/10 p-3">
+              {product.images.map((img, i) => (
+                <button
+                  key={`${img}-${i}`}
+                  type="button"
+                  onClick={() => setActiveImage(i)}
+                  className={`h-16 w-14 overflow-hidden border-2 transition ${
+                    activeImage === i ? "border-[#C5A15B]" : "border-transparent opacity-60 hover:opacity-100"
+                  }`}
+                >
+                  <img src={img} alt="" className="h-full w-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

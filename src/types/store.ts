@@ -131,3 +131,14 @@ export interface HeroSlide {
   mobileSrc: string;
   alt: string;
 }
+
+export type TrashKind = "product" | "category" | "collection" | "hero";
+
+export interface TrashItem {
+  id: string;
+  kind: TrashKind;
+  name: string;
+  image?: string;
+  deletedAt: string;
+  data: Product | Category | CollectionItem | HeroSlide;
+}

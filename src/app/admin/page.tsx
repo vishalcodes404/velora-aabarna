@@ -37,7 +37,8 @@ type AdminTab =
   | "collections"
   | "hero"
   | "enquiries"
-  | "customers";
+  | "customers"
+  | "trash";
 
 const ORDER_STATUSES: OrderStatus[] = [
   "Pending",
@@ -88,6 +89,10 @@ export default function AdminPage() {
     deleteHeroSlide,
     moveHeroSlide,
     deleteContactSubmission,
+    trash,
+    restoreFromTrash,
+    permanentlyDeleteFromTrash,
+    emptyTrash,
     updateOrderStatus,
     showToast,
     resetDemoData,
@@ -447,6 +452,7 @@ export default function AdminPage() {
             { id: "hero" as const, label: "Hero Slides", icon: ImageIcon },
             { id: "enquiries" as const, label: `Enquiries (${contactSubmissions.length})`, icon: MessageSquare },
             { id: "customers" as const, label: "Customers", icon: Users },
+            { id: "trash" as const, label: `Deleted (${trash.length})`, icon: Trash2 },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -1161,6 +1167,81 @@ export default function AdminPage() {
                     </p>
                   </div>
                 ))
+              )}
+            </div>
+          )}
+
+          {/* DELETED / TRASH */}
+          {activeTab === "trash" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-[#DFD6C5] bg-white p-5">
+                <div>
+                  <h2 className="font-serif text-2xl text-[#073D35]">Deleted Items (Trash)</h2>
+                  <p className="text-xs text-[#81786B]">
+                    Restore accidentally deleted products, categories, collections, or hero slides — or remove them permanently.
+                  </p>
+                </div>
+                {trash.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={emptyTrash}
+                    className="border border-red-300 bg-red-50 px-4 py-2 text-xs font-medium uppercase tracking-[0.14em] text-red-700 hover:bg-red-700 hover:text-white"
+                  >
+                    Empty Trash
+                  </button>
+                )}
+              </div>
+
+              {trash.length === 0 ? (
+                <div className="border border-[#DFD6C5] bg-white p-14 text-center text-sm text-[#81786B]">
+                  Trash is empty. Deleted products, categories, collections, and hero slides will appear here.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {trash.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center gap-4 border border-[#DFD6C5] bg-white p-4"
+                    >
+                      {item.image && (
+                        <img
+                          src={item.image}
+                          alt={item.name}
+                          className="h-20 w-16 shrink-0 border border-[#DFD6C5] bg-[#EEE7D8] object-cover"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <span className="inline-block bg-[#EEE7D8] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#073D35]">
+                          {item.kind}
+                        </span>
+                        <h3 className="mt-1 truncate font-serif text-lg text-[#24231F]">
+                          {item.name}
+                        </h3>
+                        <p className="text-[11px] text-[#81786B]">
+                          Deleted {formatDate(item.deletedAt)}
+                        </p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => restoreFromTrash(item.id)}
+                            className="inline-flex items-center gap-1.5 bg-[#073D35] px-3.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F8F5EE] hover:bg-[#102A25]"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>Restore</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => permanentlyDeleteFromTrash(item.id)}
+                            className="inline-flex items-center gap-1.5 border border-red-300 px-3.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-red-700 hover:bg-red-700 hover:text-white"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            <span>Delete Forever</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           )}

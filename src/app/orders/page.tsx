@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Package, Search } from "lucide-react";
+import { Lock, Package, Search } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { formatDate, formatINR } from "@/lib/format";
 
@@ -10,22 +10,48 @@ export default function OrdersPage() {
   const { orders, currentCustomer } = useStore();
   const [query, setQuery] = useState("");
 
-  const visibleOrders = orders.filter((order) => {
+  // Strictly isolate orders: logged-out guests can never see any customer orders
+  if (!currentCustomer) {
+    return (
+      <div className="min-h-[75vh] bg-[#F8F5EE]">
+        <div className="border-b border-[#DFD6C5] bg-[#102A25] py-12 text-center text-[#F8F5EE]">
+          <p className="text-[11px] uppercase tracking-[0.28em] text-[#DCC082]">
+            Order Tracking
+          </p>
+          <h1 className="mt-2 font-serif text-4xl font-light">Your Orders</h1>
+        </div>
+        <div className="mx-auto max-w-md px-4 py-16 text-center">
+          <div className="border border-[#DFD6C5] bg-[#EEE7D8]/45 px-6 py-14">
+            <Lock className="mx-auto h-10 w-10 text-[#073D35]/60" strokeWidth={1.4} />
+            <h2 className="mt-4 font-serif text-2xl text-[#073D35]">Sign In to View Orders</h2>
+            <p className="mt-2 text-sm text-[#81786B]">
+              For your privacy, order history is only visible when signed in to your account.
+            </p>
+            <Link
+              href="/account"
+              className="mt-6 inline-block bg-[#073D35] px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-[#F8F5EE] hover:bg-[#102A25]"
+            >
+              Sign In / Register
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const myOrders = orders.filter(
+    (order) =>
+      order.customerId === currentCustomer.id ||
+      order.customer.email.toLowerCase() === currentCustomer.email.toLowerCase()
+  );
+
+  const visibleOrders = myOrders.filter((order) => {
     const q = query.trim().toLowerCase();
-    if (q) {
-      return (
-        order.id.toLowerCase().includes(q) ||
-        order.customer.fullName.toLowerCase().includes(q) ||
-        order.customer.email.toLowerCase().includes(q)
-      );
-    }
-    if (currentCustomer) {
-      return (
-        order.customerId === currentCustomer.id ||
-        order.customer.email.toLowerCase() === currentCustomer.email.toLowerCase()
-      );
-    }
-    return true;
+    if (!q) return true;
+    return (
+      order.id.toLowerCase().includes(q) ||
+      order.items.some((i) => i.name.toLowerCase().includes(q))
+    );
   });
 
   return (
@@ -36,7 +62,7 @@ export default function OrdersPage() {
         </p>
         <h1 className="mt-2 font-serif text-4xl font-light">Your Orders</h1>
         <p className="mx-auto mt-2 max-w-lg px-4 text-xs text-[#EEE7D8]/75 sm:text-sm">
-          Track your Velora Aabarna orders or search by Order ID.
+          Private order history for {currentCustomer.fullName}.
         </p>
       </div>
 
@@ -48,7 +74,7 @@ export default function OrdersPage() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by Order ID (VA-...) or customer name..."
+              placeholder="Search your orders by Order ID or jewellery name..."
               className="w-full border border-[#DFD6C5] bg-white/80 py-2.5 pl-10 pr-4 text-sm text-[#24231F] placeholder-[#81786B] focus:border-[#073D35] focus:outline-none"
             />
           </div>
@@ -63,9 +89,9 @@ export default function OrdersPage() {
         {visibleOrders.length === 0 ? (
           <div className="border border-[#DFD6C5] bg-[#EEE7D8]/40 px-6 py-16 text-center">
             <Package className="mx-auto h-10 w-10 text-[#073D35]/55" strokeWidth={1.3} />
-            <h2 className="mt-4 font-serif text-2xl text-[#073D35]">No matching orders found</h2>
+            <h2 className="mt-4 font-serif text-2xl text-[#073D35]">No orders yet</h2>
             <p className="mt-2 text-sm text-[#81786B]">
-              Try clearing your search or explore our jewellery collection.
+              When you place an order, it will appear securely right here.
             </p>
           </div>
         ) : (
@@ -79,8 +105,7 @@ export default function OrdersPage() {
                   <div>
                     <p className="font-serif text-xl font-medium text-[#073D35]">{order.id}</p>
                     <p className="text-xs text-[#81786B]">
-                      {formatDate(order.createdAt)} &bull; {order.customer.fullName} &bull;{" "}
-                      {order.paymentMethod}
+                      {formatDate(order.createdAt)} &bull; {order.paymentMethod.replace(" (Demo)", "")}
                     </p>
                   </div>
                   <span className="border border-[#C5A15B] bg-[#EEE7D8] px-3.5 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-[#073D35]">
