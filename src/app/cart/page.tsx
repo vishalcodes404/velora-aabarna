@@ -147,9 +147,9 @@ export default function CartPage() {
                     {cartDelivery === 0 ? "Complimentary" : formatINR(cartDelivery)}
                   </span>
                 </div>
-                {cartSubtotal < 5000 && (
+                {cartSubtotal <= 3000 && (
                   <p className="text-xs text-[#9E7E3E]">
-                    Complimentary shipping on orders of ₹5,000 and above.
+                    Free shipping on orders above ₹3,000.
                   </p>
                 )}
                 <div className="flex justify-between border-t border-[#DFD6C5] pt-4 text-lg font-medium text-[#073D35]">

@@ -40,23 +40,8 @@ function loadRazorpayScript(): Promise<boolean> {
 const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; note: string }[] = [
   {
     value: "UPI (Demo)",
-    label: "UPI",
-    note: "Instant payment via any UPI app.",
-  },
-  {
-    value: "Card (Demo)",
-    label: "Credit / Debit Card",
-    note: "Pay securely using Visa, Mastercard, or RuPay.",
-  },
-  {
-    value: "Net Banking (Demo)",
-    label: "Net Banking",
-    note: "Pay directly through major Indian banks.",
-  },
-  {
-    value: "Cash on Delivery (Demo)",
-    label: "Cash on Delivery",
-    note: "Pay upon doorstep delivery.",
+    label: "Online Payment",
+    note: "UPI, Card, Net Banking (Prepaid Orders Only)",
   },
 ];
 

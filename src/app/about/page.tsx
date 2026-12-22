@@ -1,6 +1,19 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
+const FOUNDERS = [
+  {
+    name: "Suganya",
+    role: "Co-Founder",
+    image: "/images/founder-suganya.jpg",
+  },
+  {
+    name: "Anitha Somasundaram",
+    role: "Co-Founder",
+    image: "/images/founder-anitha.jpg",
+  },
+];
+
 export default function AboutPage() {
   return (
     <div className="bg-[#F8F5EE] text-[#24231F]">
@@ -18,68 +31,52 @@ export default function AboutPage() {
           The Art of Timeless Adornment
         </h1>
         <p className="mx-auto mt-4 max-w-2xl px-4 text-sm leading-relaxed text-[#EEE7D8]/80">
-          Where traditional Indian ornamental heritage meets serene contemporary luxury.
+          Where traditional Indian ornamental heritage meets serene contemporary elegance.
         </p>
       </section>
 
-      {/* Editorial Story 1 */}
-      <section className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:px-8">
-        <div className="aspect-[3/4] overflow-hidden bg-[#EEE7D8]">
-          <img
-            src="/images/about-editorial.jpg"
-            alt="Antique gold jewellery with peacock feather on emerald silk"
-            className="h-full w-full object-cover"
-          />
-        </div>
-        <div className="max-w-xl">
-          <p className="text-[11px] uppercase tracking-[0.26em] text-[#9E7E3E]">Brand Philosophy</p>
-          <h2 className="mt-2 font-serif text-3xl font-light text-[#073D35] sm:text-4xl">
-            Grace Rooted in Tradition
-          </h2>
-          <div className="my-5 h-[1px] w-16 bg-[#C5A15B]" />
-          <p className="text-sm leading-relaxed text-[#24231F]/80 sm:text-base">
-            Velora Aabarna is envisioned as an editorial celebration of Indian adornment — inspired
-            by sculptural silhouettes, deep emerald tones, peacock-feather poise, and warm
-            antique-gold artistry.
-          </p>
-          <p className="mt-4 text-sm leading-relaxed text-[#81786B]">
-            Each collection is thoughtfully curated to balance heritage craftsmanship motifs with
-            effortless comfort and enduring beauty.
-          </p>
-        </div>
-      </section>
+      {/* Founders Section */}
+      <section className="mx-auto max-w-5xl px-4 py-20 text-center sm:px-6 lg:px-8">
+        <p className="text-[11px] uppercase tracking-[0.28em] text-[#9E7E3E]">Our Founders</p>
+        <h2 className="mt-2 font-serif text-3xl font-light text-[#073D35] sm:text-4xl">
+          Meet the Visionaries
+        </h2>
+        <div className="mx-auto my-5 h-[1px] w-16 bg-[#C5A15B]" />
 
-      {/* Editorial Story 2 */}
-      <section className="border-y border-[#DFD6C5] bg-[#EEE7D8]/50 py-20">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
-          <div className="order-2 max-w-xl lg:order-1">
-            <p className="text-[11px] uppercase tracking-[0.26em] text-[#9E7E3E]">
-              Styling Direction
-            </p>
-            <h2 className="mt-2 font-serif text-3xl font-light text-[#073D35] sm:text-4xl">
-              From Ceremonial to Everyday
-            </h2>
-            <div className="my-5 h-[1px] w-16 bg-[#C5A15B]" />
-            <p className="text-sm leading-relaxed text-[#24231F]/80 sm:text-base">
-              Whether layering a statement choker with a bridal silk drape or wearing delicate
-              pearl drops with a contemporary ensemble, every collection edit is composed for
-              timeless wearability and quiet confidence.
-            </p>
-            <Link
-              href="/collections"
-              className="mt-8 inline-flex items-center gap-2 bg-[#073D35] px-7 py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] hover:bg-[#102A25]"
-            >
-              <span>Explore Collections</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          <div className="order-1 aspect-[3/4] overflow-hidden bg-[#EEE7D8] lg:order-2">
-            <img
-              src="/images/collection-everyday.jpg"
-              alt="Contemporary Indian gold chains and pearl drop earrings"
-              className="h-full w-full object-cover"
-            />
-          </div>
+        <div className="mt-12 grid grid-cols-1 gap-12 sm:grid-cols-2 sm:gap-16">
+          {FOUNDERS.map((founder) => (
+            <div key={founder.name} className="flex flex-col items-center">
+              <div className="h-56 w-56 overflow-hidden rounded-full border-4 border-[#C5A15B]/75 bg-[#EEE7D8] shadow-xl sm:h-64 sm:w-64">
+                <img
+                  src={founder.image}
+                  alt={founder.name}
+                  className="h-full w-full object-cover object-top"
+                />
+              </div>
+              <h3 className="mt-6 font-serif text-2xl font-medium text-[#073D35] sm:text-3xl">
+                {founder.name}
+              </h3>
+              <p className="mt-1 text-xs uppercase tracking-[0.22em] text-[#9E7E3E]">
+                {founder.role}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* About Us Paragraph */}
+        <div className="mx-auto mt-16 max-w-2xl border-t border-[#DFD6C5] pt-12">
+          <p className="font-serif text-lg leading-relaxed text-[#24231F] sm:text-xl">
+            Velora Aabarna is an online imitation jewellery brand founded by Suganya Kaleeshwaran
+            &amp; Anitha Somasundaram. All products, photos, and content on this website belong to
+            Velora Aabarna.
+          </p>
+          <Link
+            href="/shop"
+            className="mt-8 inline-flex items-center gap-2 bg-[#073D35] px-7 py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] transition hover:bg-[#102A25]"
+          >
+            <span>Explore Jewellery</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
       </section>
     </div>

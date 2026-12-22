@@ -165,9 +165,9 @@ export default function CartDrawer() {
                   {cartDelivery === 0 ? "Complimentary" : formatINR(cartDelivery)}
                 </span>
               </div>
-              {cartSubtotal > 0 && cartSubtotal < 5000 && (
+              {cartSubtotal > 0 && cartSubtotal <= 3000 && (
                 <p className="text-[11px] text-[#9E7E3E]">
-                  Add {formatINR(5000 - cartSubtotal)} more for complimentary shipping.
+                  Add {formatINR(3001 - cartSubtotal)} more for free shipping.
                 </p>
               )}
               <div className="flex justify-between border-t border-[#DFD6C5] pt-3 text-base font-medium text-[#073D35]">

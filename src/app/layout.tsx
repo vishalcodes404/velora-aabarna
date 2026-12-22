@@ -32,6 +32,9 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${cormorant.variable} ${inter.variable}`}>
       <head>
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#073D35" />
+        <link rel="apple-touch-icon" href="/images/velora-logo.jpg" />
         <link rel="preload" as="image" href="/images/velora-logo.jpg" fetchPriority="high" />
         <link rel="preload" as="image" href="/images/hero-campaign.jpg" fetchPriority="high" />
       </head>

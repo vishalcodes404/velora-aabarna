@@ -1,0 +1,24 @@
+{
+  "name": "Velora Aabarna",
+  "short_name": "Velora Aabarna",
+  "description": "The Art of Timeless Adornment — Online Imitation Jewellery Boutique",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#04211c",
+  "theme_color": "#073D35",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/images/velora-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/velora-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

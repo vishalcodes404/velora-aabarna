@@ -68,7 +68,7 @@ function wrapEmailLayout(title: string, bodyHtml: string): string {
         ${bodyHtml}
       </div>
       <div style="background:#102A25;color:#EEE7D8;padding:16px;text-align:center;font-family:Arial,sans-serif;font-size:11px;">
-        Velora Aabarna &bull; WhatsApp: +91 8072 732 385
+        Velora Aabarna &bull; WhatsApp: +91 88072 22385
       </div>
     </div>
   </div>`;
@@ -139,7 +139,7 @@ export async function sendOrderStatusEmail(params: {
       headline,
       `<p>Dear ${params.customerName},</p>
        <p>Your Velora Aabarna order <strong>${params.orderId}</strong> is now marked as <strong>${params.status}</strong>.</p>
-       <p>If you have any questions, reach us anytime on WhatsApp at <strong>+91 8072 732 385</strong>.</p>`
+       <p>If you have any questions, reach us anytime on WhatsApp at <strong>+91 88072 22385</strong>.</p>`
     ),
   });
 }

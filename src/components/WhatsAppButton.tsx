@@ -1,6 +1,6 @@
 "use client";
 
-const WHATSAPP_NUMBER = "918072732385";
+const WHATSAPP_NUMBER = "918807222385";
 const WHATSAPP_MESSAGE = encodeURIComponent(
   "Hello Velora Aabarna! I would like to enquire about your jewellery collection."
 );
@@ -12,7 +12,7 @@ export default function WhatsAppButton() {
       href={WHATSAPP_URL}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Chat with Velora Aabarna on WhatsApp (+91 8072 732 385)"
+      aria-label="Chat with Velora Aabarna on WhatsApp (+91 88072 22385)"
       title="Chat on WhatsApp"
       className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_8px_28px_rgba(0,0,0,0.28)] ring-2 ring-[#C5A15B]/65 transition-all duration-300 hover:scale-110 hover:bg-[#1ebe5a] hover:shadow-[0_12px_32px_rgba(37,211,102,0.45)] focus:outline-none focus:ring-4 focus:ring-[#C5A15B]"
     >

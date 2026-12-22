@@ -8,34 +8,36 @@ const POLICIES: Record<string, { title: string; subtitle: string; body: string[]
     body: [
       "Velora Aabarna respects your privacy and is committed to protecting your personal information.",
       "Information you provide during account registration, checkout, or enquiries is used solely to process your orders, improve your shopping experience, and communicate order updates.",
-      "We do not sell or rent customer personal data to third parties.",
+      "For any privacy enquiries, contact us at veloraaabarna@gmail.com or WhatsApp +91 88072 22385.",
     ],
   },
   terms: {
     title: "Terms & Conditions",
     subtitle: "Velora Aabarna Store Policies",
     body: [
-      "Welcome to Velora Aabarna. By accessing or purchasing from our boutique, you agree to the terms outlined on this page.",
-      "All jewellery imagery, designs, and brand assets are the property of Velora Aabarna. Prices are listed in Indian Rupees (INR) and are subject to updates without prior notice.",
-      "For assistance with any order or policy question, please reach out to our client concierge.",
+      "All our jewellery is imitation / fashion jewellery, not real gold. Colour and design may look slightly different in photos due to lighting and screen settings.",
+      "All prices are shown in Indian Rupees (₹) and include GST. Prices may change without prior notice.",
+      "We accept Prepaid Orders Only — UPI / Card / Net Banking. Cash on Delivery (COD) is not accepted.",
+      "All products, photos, and content on this website belong to Velora Aabarna.",
     ],
   },
   "shipping-policy": {
     title: "Shipping Policy",
     subtitle: "Velora Aabarna Store Policies",
     body: [
-      "Complimentary shipping is available on all orders of ₹5,000 and above; a standard shipping fee of ₹199 applies to orders below ₹5,000.",
-      "Orders are carefully packed in protective keepsake packaging and dispatched within 2–3 business days across India.",
-      "Once dispatched, tracking details are shared directly with your registered email and mobile number.",
+      "Orders are dispatched within 1 to 2 working days from our Coimbatore studio.",
+      "Delivery takes 3 to 7 working days across India.",
+      "Free shipping is available for all orders above ₹3,000. A standard ₹199 fee applies to orders of ₹3,000 and below.",
+      "We cannot change the delivery address after dispatch. Please verify your details carefully when placing your order.",
     ],
   },
   "return-policy": {
-    title: "Return Policy",
+    title: "Returns, Refunds & Cancellation",
     subtitle: "Velora Aabarna Store Policies",
     body: [
-      "Each Velora Aabarna piece undergoes thorough quality checks prior to dispatch.",
-      "In the rare event of transit damage or an incorrect item received, please notify our client concierge within 48 hours of delivery with an unboxing video for a smooth replacement or resolution.",
-      "Returned items must be unused, unworn, and in their original packaging with tags intact.",
+      "Returns are accepted only for damaged or wrong products, with a full unboxing video shared within 24 hours of delivery.",
+      "Refunds will be processed within 5 to 7 working days to the same payment account. Change-of-mind returns are not accepted.",
+      "You can cancel your order before dispatch by messaging us on WhatsApp (+91 88072 22385). Once dispatched, cancellation is not possible.",
     ],
   },
 };

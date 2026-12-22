@@ -68,7 +68,7 @@ export default function ContactPage() {
             </a>
 
             <a
-              href="https://wa.me/918072732385"
+              href="https://wa.me/918807222385"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-start gap-3.5 border border-[#DFD6C5] bg-white/60 p-4 transition hover:border-[#073D35]"
@@ -76,23 +76,30 @@ export default function ContactPage() {
               <Phone className="mt-0.5 h-5 w-5 shrink-0 text-[#073D35]" />
               <div>
                 <p className="font-medium text-[#24231F]">WhatsApp Concierge</p>
-                <p className="text-xs text-[#9E7E3E]">+91 8072 732 385</p>
+                <p className="text-xs text-[#9E7E3E]">+91 88072 22385</p>
               </div>
             </a>
 
-            <div className="flex items-start gap-3.5 border border-[#DFD6C5] bg-white/60 p-4">
+            <a
+              href="mailto:veloraaabarna@gmail.com"
+              className="flex items-start gap-3.5 border border-[#DFD6C5] bg-white/60 p-4 transition hover:border-[#073D35]"
+            >
               <Mail className="mt-0.5 h-5 w-5 shrink-0 text-[#073D35]" />
               <div>
                 <p className="font-medium text-[#24231F]">Client Support</p>
-                <p className="text-xs text-[#81786B]">care@veloraaabarna.com</p>
+                <p className="text-xs text-[#81786B]">veloraaabarna@gmail.com</p>
               </div>
-            </div>
+            </a>
 
             <div className="flex items-start gap-3.5 border border-[#DFD6C5] bg-white/60 p-4">
               <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#073D35]" />
               <div>
                 <p className="font-medium text-[#24231F]">Velora Aabarna Studio</p>
-                <p className="text-xs text-[#81786B]">Chennai, Tamil Nadu</p>
+                <p className="text-xs leading-relaxed text-[#81786B]">
+                  7/156-9, Sivasakthi Amman Nagar,
+                  <br />
+                  Keeranatham, Coimbatore - 641035
+                </p>
               </div>
             </div>
           </div>

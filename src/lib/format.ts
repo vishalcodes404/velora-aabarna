@@ -18,7 +18,7 @@ export function formatDate(dateString: string): string {
 
 export function calculateDelivery(subtotal: number): number {
   if (subtotal === 0) return 0;
-  return subtotal >= 5000 ? 0 : 199;
+  return subtotal > 3000 ? 0 : 199;
 }
 
 export function slugify(text: string): string {

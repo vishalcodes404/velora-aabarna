@@ -42,9 +42,7 @@ export default function ProductDetailPage() {
   const [activeImage, setActiveImage] = useState(0);
   const [selectedVariant, setSelectedVariant] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [openAccordion, setOpenAccordion] = useState<
-    "specs" | "care" | "shipping" | "return" | "privacy" | "terms" | null
-  >("specs");
+  const [openAccordion, setOpenAccordion] = useState<string | null>("products");
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [zoomScale, setZoomScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -271,116 +269,64 @@ export default function ProductDetailPage() {
             Buy Now
           </button>
 
-          {/* Specifications & Care Accordions */}
+          {/* Product & Store Information Accordions */}
           <div className="mt-10 divide-y divide-[#DFD6C5] border-y border-[#DFD6C5]">
-            <div>
-              <button
-                type="button"
-                onClick={() => setOpenAccordion(openAccordion === "specs" ? null : "specs")}
-                className="flex w-full items-center justify-between py-4 text-left text-xs font-medium uppercase tracking-[0.18em] text-[#073D35]"
-              >
-                <span>Product Specifications</span>
-                {openAccordion === "specs" ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-              </button>
-              {openAccordion === "specs" && (
-                <dl className="grid grid-cols-1 gap-3 pb-5 text-sm sm:grid-cols-2">
-                  {product.specs.map((spec) => (
-                    <div key={spec.label} className="bg-[#EEE7D8]/50 px-4 py-3">
-                      <dt className="text-[10px] uppercase tracking-[0.16em] text-[#81786B]">
-                        {spec.label}
-                      </dt>
-                      <dd className="mt-1 text-[#24231F]">{spec.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </div>
-
-            <div>
-              <button
-                type="button"
-                onClick={() => setOpenAccordion(openAccordion === "care" ? null : "care")}
-                className="flex w-full items-center justify-between py-4 text-left text-xs font-medium uppercase tracking-[0.18em] text-[#073D35]"
-              >
-                <span>Care Instructions</span>
-                {openAccordion === "care" ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-              </button>
-              {openAccordion === "care" && (
-                <ul className="list-disc space-y-2 pb-5 pl-5 text-sm text-[#81786B]">
-                  {product.careInstructions.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
             {[
               {
-                key: "shipping" as const,
-                title: "Shipping Policy",
-                lines: [
-                  "Complimentary shipping is available on all orders of ₹5,000 and above; a standard ₹199 fee applies to orders below ₹5,000.",
-                  "Orders are carefully packed in protective keepsake packaging and dispatched within 2–3 business days across India.",
-                  "Tracking details are shared directly to your registered email and mobile number once dispatched.",
-                ],
+                key: "products",
+                title: "Products",
+                text: "All our jewellery is imitation / fashion jewellery, not real gold. Colour and design may look slightly different in photos due to lighting and screen settings. This is normal.",
               },
               {
-                key: "return" as const,
-                title: "Return Policy",
-                lines: [
-                  "Each Velora Aabarna piece undergoes thorough quality checks prior to dispatch.",
-                  "In the rare event of transit damage or an incorrect item received, notify our concierge within 48 hours of delivery with an unboxing video for a smooth replacement.",
-                  "Returned items must be unused, unworn, and in their original packaging with tags intact.",
-                ],
+                key: "pricing",
+                title: "Pricing",
+                text: "All prices are shown in Indian Rupees (₹) and include GST. Prices may change without prior notice.",
               },
               {
-                key: "privacy" as const,
-                title: "Privacy Policy",
-                lines: [
-                  "Velora Aabarna respects your privacy and protects your personal information.",
-                  "Details shared during checkout, account registration, or enquiries are used solely to process orders and enhance your shopping experience.",
-                  "We never sell or rent customer personal data to third parties.",
-                ],
+                key: "payment",
+                title: "Payment",
+                text: "We accept Prepaid Orders Only — UPI / Card / Net Banking. We do not accept Cash on Delivery (COD). Your order will be confirmed only after full payment is received.",
               },
               {
-                key: "terms" as const,
-                title: "Terms & Conditions",
-                lines: [
-                  "By placing an order with Velora Aabarna, you agree to our boutique terms and policies.",
-                  "All jewellery imagery, designs, and brand assets are the property of Velora Aabarna.",
-                  "Prices are listed in Indian Rupees (INR) and are subject to updates without prior notice.",
-                ],
+                key: "orders",
+                title: "Orders",
+                text: "Once you place an order, please check your name, address, and phone number carefully. We cannot change the address after dispatch. We have the right to cancel any order if payment is not confirmed or details are incorrect.",
               },
-            ].map((policy) => (
-              <div key={policy.key}>
+              {
+                key: "shipping",
+                title: "Shipping",
+                text: "Orders are dispatched within 1 to 2 working days. Delivery takes 3 to 7 working days across India. Free shipping for orders above ₹3000.",
+              },
+              {
+                key: "returns",
+                title: "Returns & Refunds",
+                text: "Returns are accepted only for damaged or wrong products, with a full unboxing video shared within 24 hours of delivery. Refund will be done within 5 to 7 working days to the same payment account. Change-of-mind returns are not accepted.",
+              },
+              {
+                key: "cancellation",
+                title: "Cancellation",
+                text: "You can cancel your order before dispatch by messaging us on WhatsApp (+91 88072 22385). Once dispatched, cancellation is not possible.",
+              },
+            ].map((item) => (
+              <div key={item.key}>
                 <button
                   type="button"
                   onClick={() =>
-                    setOpenAccordion(openAccordion === policy.key ? null : policy.key)
+                    setOpenAccordion(openAccordion === item.key ? null : item.key)
                   }
                   className="flex w-full items-center justify-between py-4 text-left text-xs font-medium uppercase tracking-[0.18em] text-[#073D35]"
                 >
-                  <span>{policy.title}</span>
-                  {openAccordion === policy.key ? (
+                  <span>{item.title}</span>
+                  {openAccordion === item.key ? (
                     <ChevronUp className="h-4 w-4" />
                   ) : (
                     <ChevronDown className="h-4 w-4" />
                   )}
                 </button>
-                {openAccordion === policy.key && (
-                  <ul className="list-disc space-y-2 pb-5 pl-5 text-sm text-[#81786B]">
-                    {policy.lines.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
+                {openAccordion === item.key && (
+                  <p className="pb-5 text-sm leading-relaxed text-[#81786B]">
+                    {item.text}
+                  </p>
                 )}
               </div>
             ))}

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { InstagramIcon } from "@/components/InstagramIcon";
+import InstallAppButton from "@/components/InstallAppButton";
 import { Mail, MapPin, Phone } from "lucide-react";
 
 const INSTAGRAM_URL = "https://www.instagram.com/velora.aabarnaofficial/";
@@ -43,6 +44,7 @@ export default function Footer() {
               <InstagramIcon className="h-3.5 w-3.5" />
               <span>@velora.aabarnaofficial</span>
             </a>
+            <InstallAppButton />
           </div>
 
           {/* Shop Links */}
@@ -139,12 +141,12 @@ export default function Footer() {
                 <div>
                   <p>WhatsApp Concierge</p>
                   <a
-                    href="https://wa.me/918072732385"
+                    href="https://wa.me/918807222385"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs text-[#DCC082] transition hover:underline"
                   >
-                    +91 8072 732 385
+                    +91 88072 22385
                   </a>
                 </div>
               </li>
@@ -152,14 +154,23 @@ export default function Footer() {
                 <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#C5A15B]" />
                 <div>
                   <p>Client Support</p>
-                  <p className="text-xs text-[#EEE7D8]/60">care@veloraaabarna.com</p>
+                  <a
+                    href="mailto:veloraaabarna@gmail.com"
+                    className="text-xs text-[#EEE7D8]/75 transition hover:text-[#DCC082]"
+                  >
+                    veloraaabarna@gmail.com
+                  </a>
                 </div>
               </li>
               <li className="flex items-start gap-3">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#C5A15B]" />
                 <div>
                   <p>Velora Aabarna Studio</p>
-                  <p className="text-xs text-[#EEE7D8]/60">Chennai, Tamil Nadu</p>
+                  <p className="text-xs leading-relaxed text-[#EEE7D8]/70">
+                    7/156-9, Sivasakthi Amman Nagar,
+                    <br />
+                    Keeranatham, Coimbatore - 641035
+                  </p>
                 </div>
               </li>
             </ul>
