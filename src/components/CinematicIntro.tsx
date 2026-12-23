@@ -57,20 +57,20 @@ export default function CinematicIntro() {
       }, prefersReduced ? 150 : 700);
     };
 
-    // 1. Minimum cinematic reveal duration (3.8s on normal motion)
+    // 1. Snappy cinematic reveal duration (2.8s on normal motion)
     const minTimer = prefersReduced
       ? null
       : window.setTimeout(() => {
           minTimeDone = true;
           triggerExit();
-        }, 3800);
+        }, 2800);
 
-    // 2. Safety cap (10s max) so intro never blocks indefinitely
+    // 2. Safety cap (8s max) so intro never blocks indefinitely
     const maxTimer = window.setTimeout(() => {
       minTimeDone = true;
       assetsDone = true;
       triggerExit();
-    }, 10000);
+    }, 8000);
 
     // 3. Wait for full page load + critical above-the-fold images (logo & hero)
     const waitForFullSite = async () => {

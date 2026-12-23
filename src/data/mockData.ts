@@ -757,12 +757,3 @@ export const INITIAL_HERO_SLIDES: HeroSlide[] = [
     alt: "Velora Aabarna heritage jewellery with peacock feather on emerald silk",
   },
 ];
-
-export const INSTAGRAM_GALLERY = [
-  { src: "/images/collection-bridal.jpg", alt: "Bridal emerald and gold ensemble" },
-  { src: "/images/prod-jhumka-1.jpg", alt: "Peacock pearl jhumkas" },
-  { src: "/images/collection-temple.jpg", alt: "Temple heritage necklace" },
-  { src: "/images/prod-ring-1.jpg", alt: "Peacock emerald statement ring" },
-  { src: "/images/prod-bangles-1.jpg", alt: "Carved antique gold bangles" },
-  { src: "/images/about-editorial.jpg", alt: "Velora Aabarna styling still life" },
-];

@@ -49,20 +49,6 @@ const ORDER_STATUSES: OrderStatus[] = [
   "Cancelled",
 ];
 
-const GALLERY_IMAGE_OPTIONS = [
-  { label: "Emerald Choker", value: "/images/prod-necklace-1.jpg" },
-  { label: "Kundan Layered Set", value: "/images/prod-necklace-2.jpg" },
-  { label: "Peacock Jhumkas", value: "/images/prod-jhumka-1.jpg" },
-  { label: "Temple Jhumkas", value: "/images/prod-jhumka-2.jpg" },
-  { label: "Chandbali Earrings", value: "/images/prod-earring-1.jpg" },
-  { label: "Temple Bangles", value: "/images/prod-bangles-1.jpg" },
-  { label: "Mugappu Chain", value: "/images/prod-chain-1.jpg" },
-  { label: "Peacock Ring", value: "/images/prod-ring-1.jpg" },
-  { label: "Bridal Suite", value: "/images/collection-bridal.jpg" },
-  { label: "Temple Haram", value: "/images/collection-temple.jpg" },
-  { label: "Everyday Edit", value: "/images/collection-everyday.jpg" },
-];
-
 export default function AdminPage() {
   const {
     isAdminAuthenticated,
