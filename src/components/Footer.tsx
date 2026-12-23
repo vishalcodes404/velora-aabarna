@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { InstagramIcon } from "@/components/InstagramIcon";
-import InstallAppButton from "@/components/InstallAppButton";
 import { Mail, MapPin, Phone } from "lucide-react";
 
 const INSTAGRAM_URL = "https://www.instagram.com/velora.aabarnaofficial/";
@@ -44,7 +43,6 @@ export default function Footer() {
               <InstagramIcon className="h-3.5 w-3.5" />
               <span>@velora.aabarnaofficial</span>
             </a>
-            <InstallAppButton />
           </div>
 
           {/* Shop Links */}

@@ -3,15 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
-import { InstagramIcon } from "@/components/InstagramIcon";
 import { useStore } from "@/context/StoreContext";
-import {
-  INSTAGRAM_GALLERY,
-  SAMPLE_TESTIMONIALS,
-} from "@/data/mockData";
+import { SAMPLE_TESTIMONIALS } from "@/data/mockData";
 import ProductCard from "@/components/ProductCard";
-
-const INSTAGRAM_URL = "https://www.instagram.com/velora.aabarnaofficial/";
 
 export default function HomePage() {
   const { products, categories, collections, heroSlides } = useStore();
@@ -387,51 +381,6 @@ export default function HomePage() {
               </blockquote>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* INSTAGRAM GALLERY */}
-      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
-        <div className="mb-10 flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
-          <div>
-            <p className="text-[11px] uppercase tracking-[0.26em] text-[#9E7E3E]">
-              @velora.aabarnaofficial
-            </p>
-            <h2 className="mt-2 font-serif text-3xl font-normal text-[#073D35] sm:text-4xl">
-              Follow Our Aesthetic
-            </h2>
-          </div>
-          <a
-            href={INSTAGRAM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 bg-[#073D35] px-6 py-3 text-xs font-medium uppercase tracking-[0.18em] text-[#F8F5EE] transition hover:bg-[#102A25]"
-          >
-            <InstagramIcon className="h-4 w-4 text-[#DCC082]" />
-            <span>Follow Us on Instagram</span>
-          </a>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {INSTAGRAM_GALLERY.map((item, idx) => (
-            <a
-              key={idx}
-              href={INSTAGRAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group relative aspect-square overflow-hidden bg-[#EEE7D8]"
-            >
-              <img
-                src={item.src}
-                alt={item.alt}
-                loading="lazy"
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-              />
-              <div className="absolute inset-0 flex items-center justify-center bg-[#073D35]/0 transition-colors duration-300 group-hover:bg-[#073D35]/45">
-                <InstagramIcon className="h-6 w-6 text-[#F8F5EE] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-              </div>
-            </a>
-          ))}
         </div>
       </section>
     </div>
