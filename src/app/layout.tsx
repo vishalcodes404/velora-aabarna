@@ -32,8 +32,11 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${cormorant.variable} ${inter.variable}`}>
       <head>
-        <link rel="manifest" href="/manifest.json" />
+        <link rel="manifest" href="/manifest.json?v=2" />
         <meta name="theme-color" content="#073D35" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="Velora Admin" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <link rel="apple-touch-icon" href="/images/velora-logo.jpg" />
         <link rel="preload" as="image" href="/images/velora-logo.jpg" fetchPriority="high" />
         <link rel="preload" as="image" href="/images/hero-campaign.jpg" fetchPriority="high" />
