@@ -4,12 +4,12 @@ import { ArrowRight } from "lucide-react";
 const FOUNDERS = [
   {
     name: "Suganya",
-    role: "Co-Founder",
+    role: "Founder",
     image: "/images/founder-suganya.jpg",
   },
   {
     name: "Anitha Somasundaram",
-    role: "Co-Founder",
+    role: "Founder",
     image: "/images/founder-anitha.jpg",
   },
 ];

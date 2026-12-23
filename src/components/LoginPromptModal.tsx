@@ -94,7 +94,7 @@ export default function LoginPromptModal() {
             onClick={handleClose}
             className="block w-full bg-[#073D35] py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] transition hover:bg-[#102A25]"
           >
-            Sign In / Create Account
+            Sign In
           </Link>
           <button
             type="button"

@@ -8,20 +8,13 @@ import { formatDate } from "@/lib/format";
 export default function AccountPage() {
   const {
     currentCustomer,
-    loginCustomer,
     loginWithGoogle,
-    registerCustomer,
     logoutCustomer,
     addCustomerAddress,
     removeCustomerAddress,
   } = useStore();
 
-  const [mode, setMode] = useState<"login" | "register">("login");
   const [tab, setTab] = useState<"profile" | "addresses">("profile");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -32,27 +25,6 @@ export default function AccountPage() {
   const [addrCity, setAddrCity] = useState("");
   const [addrState, setAddrState] = useState("");
   const [addrPin, setAddrPin] = useState("");
-
-  const handleAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError("");
-    setAuthLoading(true);
-    try {
-      if (mode === "login") {
-        const res = await loginCustomer(email, password);
-        if (!res.ok) setAuthError(res.error || "Invalid email or password. Please try again.");
-      } else {
-        if (!fullName.trim() || !phone.trim() || !email.trim() || password.length < 6) {
-          setAuthError("Please fill all fields (password min 6 characters).");
-          return;
-        }
-        const res = await registerCustomer({ fullName, email, phone, password });
-        if (!res.ok) setAuthError(res.error || "Registration failed.");
-      }
-    } finally {
-      setAuthLoading(false);
-    }
-  };
 
   const handleGoogleLogin = async () => {
     setAuthError("");
@@ -86,26 +58,24 @@ export default function AccountPage() {
 
   if (!currentCustomer) {
     return (
-      <div className="min-h-[78vh] bg-[#F8F5EE] px-4 py-16">
-        <div className="mx-auto max-w-md border border-[#DFD6C5] bg-white/75 p-8 sm:p-10">
+      <div className="min-h-[78vh] bg-[#F8F5EE] px-4 py-20">
+        <div className="mx-auto max-w-md border border-[#DFD6C5] bg-white/80 p-8 sm:p-10">
           <div className="text-center">
             <p className="text-[11px] uppercase tracking-[0.26em] text-[#9E7E3E]">
               Velora Aabarna
             </p>
-            <h1 className="mt-2 font-serif text-3xl text-[#073D35]">
-              {mode === "login" ? "Welcome Back" : "Create Account"}
-            </h1>
+            <h1 className="mt-2 font-serif text-3xl text-[#073D35]">Sign In</h1>
             <p className="mt-2 text-xs text-[#81786B]">
-              Sign in to manage your profile and saved delivery addresses.
+              Sign in with Google to manage your wishlist, bag, orders, and saved addresses.
             </p>
           </div>
 
-          {/* Google Login Button */}
+          {/* Google Login Only */}
           <button
             type="button"
             disabled={authLoading}
             onClick={handleGoogleLogin}
-            className="mt-6 flex w-full items-center justify-center gap-3 border border-[#DFD6C5] bg-white py-3 text-xs font-medium uppercase tracking-[0.14em] text-[#24231F] shadow-sm transition hover:border-[#073D35] hover:bg-[#F8F5EE] disabled:opacity-60"
+            className="mt-8 flex w-full items-center justify-center gap-3 border border-[#DFD6C5] bg-white py-3.5 text-xs font-medium uppercase tracking-[0.14em] text-[#24231F] shadow-sm transition hover:border-[#073D35] hover:bg-[#F8F5EE] disabled:opacity-60"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -125,108 +95,12 @@ export default function AccountPage() {
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
               />
             </svg>
-            <span>Continue with Google</span>
+            <span>{authLoading ? "Redirecting..." : "Continue with Google"}</span>
           </button>
 
-          <div className="my-5 flex items-center gap-3">
-            <span className="h-[1px] flex-1 bg-[#DFD6C5]" />
-            <span className="text-[10px] uppercase tracking-[0.18em] text-[#81786B]">or</span>
-            <span className="h-[1px] flex-1 bg-[#DFD6C5]" />
-          </div>
-
-          <div className="grid grid-cols-2 border border-[#DFD6C5]">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("login");
-                setAuthError("");
-              }}
-              className={`py-2.5 text-xs uppercase tracking-[0.16em] ${
-                mode === "login" ? "bg-[#073D35] text-[#F8F5EE]" : "text-[#81786B]"
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("register");
-                setAuthError("");
-              }}
-              className={`py-2.5 text-xs uppercase tracking-[0.16em] ${
-                mode === "register" ? "bg-[#073D35] text-[#F8F5EE]" : "text-[#81786B]"
-              }`}
-            >
-              Register
-            </button>
-          </div>
-
-          <form onSubmit={handleAuth} className="mt-6 space-y-4">
-            {mode === "register" && (
-              <>
-                <div>
-                  <label className="mb-1 block text-xs uppercase tracking-[0.12em] text-[#81786B]">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    required
-                    className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-4 py-2.5 text-sm focus:border-[#073D35] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs uppercase tracking-[0.12em] text-[#81786B]">
-                    Mobile Number
-                  </label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    required
-                    className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-4 py-2.5 text-sm focus:border-[#073D35] focus:outline-none"
-                  />
-                </div>
-              </>
-            )}
-
-            <div>
-              <label className="mb-1 block text-xs uppercase tracking-[0.12em] text-[#81786B]">
-                Email
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-4 py-2.5 text-sm focus:border-[#073D35] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs uppercase tracking-[0.12em] text-[#81786B]">
-                Password
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="w-full border border-[#DFD6C5] bg-[#F8F5EE] px-4 py-2.5 text-sm focus:border-[#073D35] focus:outline-none"
-              />
-            </div>
-
-            {authError && <p className="text-xs text-red-700">{authError}</p>}
-
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="w-full bg-[#073D35] py-3.5 text-xs font-medium uppercase tracking-[0.2em] text-[#F8F5EE] hover:bg-[#102A25] disabled:opacity-60"
-            >
-              {authLoading ? "Please wait..." : mode === "login" ? "Sign In" : "Create Account"}
-            </button>
-          </form>
+          {authError && (
+            <p className="mt-4 text-center text-xs text-red-700">{authError}</p>
+          )}
         </div>
       </div>
     );
@@ -290,7 +164,7 @@ export default function AccountPage() {
                 </div>
                 <div className="bg-[#EEE7D8]/50 p-4">
                   <dt className="text-[10px] uppercase tracking-[0.16em] text-[#81786B]">Phone</dt>
-                  <dd className="mt-1 font-medium text-[#24231F]">{currentCustomer.phone}</dd>
+                  <dd className="mt-1 font-medium text-[#24231F]">{currentCustomer.phone || "—"}</dd>
                 </div>
                 <div className="bg-[#EEE7D8]/50 p-4">
                   <dt className="text-[10px] uppercase tracking-[0.16em] text-[#81786B]">Member Since</dt>

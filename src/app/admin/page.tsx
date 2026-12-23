@@ -108,6 +108,7 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [productSearch, setProductSearch] = useState("");
+  const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState<"All" | OrderStatus>("All");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [confirmDeleteProductId, setConfirmDeleteProductId] = useState<string | null>(null);
@@ -188,9 +189,24 @@ export default function AdminPage() {
   }, [products, productSearch]);
 
   const filteredOrders = useMemo(() => {
-    if (orderStatusFilter === "All") return orders;
-    return orders.filter((o) => o.status === orderStatusFilter);
-  }, [orders, orderStatusFilter]);
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (orderStatusFilter !== "All" && o.status !== orderStatusFilter) return false;
+      if (!q) return true;
+      const hay = [
+        o.id,
+        o.customer.fullName,
+        o.customer.email,
+        o.customer.phone,
+        o.customer.city,
+        o.customer.pinCode,
+        ...o.items.map((i) => i.name),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [orders, orderStatusFilter, orderSearch]);
 
   const selectedOrder = useMemo(
     () => orders.find((o) => o.id === selectedOrderId) || null,
@@ -718,6 +734,32 @@ export default function AdminPage() {
           {/* ORDERS */}
           {activeTab === "orders" && (
             <div className="space-y-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative w-full sm:max-w-sm">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#81786B]" />
+                  <input
+                    type="text"
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                    placeholder="Search Order ID, name, phone, email, city, PIN..."
+                    className="w-full border border-[#DFD6C5] bg-white py-2 pl-9 pr-8 text-sm focus:border-[#073D35] focus:outline-none"
+                  />
+                  {orderSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setOrderSearch("")}
+                      aria-label="Clear order search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#81786B] hover:text-[#24231F]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <span className="text-xs text-[#81786B]">
+                  {filteredOrders.length} {filteredOrders.length === 1 ? "order" : "orders"}
+                </span>
+              </div>
+
               <div className="flex flex-wrap gap-2">
                 {(["All", ...ORDER_STATUSES] as const).map((status) => (
                   <button

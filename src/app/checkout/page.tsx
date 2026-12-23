@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Lock } from "lucide-react";
+import { CheckCircle2, Lock, MapPin, Plus } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { formatINR } from "@/lib/format";
 import type { Order, PaymentMethod } from "@/types/store";
@@ -49,10 +49,12 @@ export default function CheckoutPage() {
   const {
     cart,
     products,
+    orders,
     cartSubtotal,
     cartDelivery,
     cartTotal,
     currentCustomer,
+    addCustomerAddress,
     placeDemoOrder,
   } = useStore();
 
@@ -68,6 +70,90 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
+  const [selectedAddressKey, setSelectedAddressKey] = useState<string | null>(null);
+
+  // Deduplicated list of saved addresses + previous order addresses for this customer
+  const savedAddresses = useMemo(() => {
+    if (!currentCustomer) return [];
+    const seen = new Set<string>();
+    const list: {
+      key: string;
+      label: string;
+      fullName: string;
+      phone: string;
+      email: string;
+      addressLine1: string;
+      street: string;
+      city: string;
+      state: string;
+      pinCode: string;
+    }[] = [];
+
+    for (const a of currentCustomer.addresses) {
+      const sig = `${a.addressLine1}|${a.street}|${a.city}|${a.pinCode}`.toLowerCase();
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      list.push({
+        key: a.id,
+        label: a.label || "Saved Address",
+        fullName: a.fullName || currentCustomer.fullName,
+        phone: a.phone || currentCustomer.phone,
+        email: currentCustomer.email,
+        addressLine1: a.addressLine1,
+        street: a.street,
+        city: a.city,
+        state: a.state,
+        pinCode: a.pinCode,
+      });
+    }
+
+    const myOrders = orders.filter(
+      (o) =>
+        o.customerId === currentCustomer.id ||
+        o.customer.email.toLowerCase() === currentCustomer.email.toLowerCase()
+    );
+    for (const o of myOrders) {
+      const c = o.customer;
+      const sig = `${c.addressLine1}|${c.street}|${c.city}|${c.pinCode}`.toLowerCase();
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      list.push({
+        key: `order-${o.id}`,
+        label: "Previous Order",
+        fullName: c.fullName,
+        phone: c.phone,
+        email: c.email,
+        addressLine1: c.addressLine1,
+        street: c.street,
+        city: c.city,
+        state: c.state,
+        pinCode: c.pinCode,
+      });
+    }
+
+    return list;
+  }, [currentCustomer, orders]);
+
+  const applySavedAddress = (addr: (typeof savedAddresses)[number]) => {
+    setSelectedAddressKey(addr.key);
+    setFullName(addr.fullName);
+    setPhone(addr.phone);
+    setEmail(addr.email);
+    setAddressLine1(addr.addressLine1);
+    setStreet(addr.street);
+    setCity(addr.city);
+    setState(addr.state);
+    setPinCode(addr.pinCode);
+  };
+
+  const handleUseNewAddress = () => {
+    setSelectedAddressKey("new");
+    setAddressLine1("");
+    setStreet("");
+    setCity("");
+    setState("");
+    setPinCode("");
+  };
 
   useEffect(() => {
     if (currentCustomer) {
@@ -115,6 +201,26 @@ export default function CheckoutPage() {
       state: state.trim(),
       pinCode: pinCode.trim(),
     };
+
+    // Remember new delivery addresses automatically for future one-click checkout
+    if (currentCustomer) {
+      const sig = `${customerInfo.addressLine1}|${customerInfo.street}|${customerInfo.city}|${customerInfo.pinCode}`.toLowerCase();
+      const alreadyExists = savedAddresses.some(
+        (a) => `${a.addressLine1}|${a.street}|${a.city}|${a.pinCode}`.toLowerCase() === sig
+      );
+      if (!alreadyExists) {
+        addCustomerAddress({
+          label: "Delivery Address",
+          fullName: customerInfo.fullName,
+          phone: customerInfo.phone,
+          addressLine1: customerInfo.addressLine1,
+          street: customerInfo.street,
+          city: customerInfo.city,
+          state: customerInfo.state,
+          pinCode: customerInfo.pinCode,
+        });
+      }
+    }
 
     // Cash on Delivery skips online Razorpay payment
     if (paymentMethod === "Cash on Delivery (Demo)") {
@@ -343,7 +449,60 @@ export default function CheckoutPage() {
             {/* Customer Form */}
             <div className="space-y-8 lg:col-span-2">
               <div className="border border-[#DFD6C5] bg-white/60 p-6 sm:p-8">
-                <h2 className="mb-6 font-serif text-2xl text-[#073D35]">Customer Details</h2>
+                <h2 className="mb-5 font-serif text-2xl text-[#073D35]">Customer Details</h2>
+
+                {/* Saved / Previous Order Addresses */}
+                {savedAddresses.length > 0 && (
+                  <div className="mb-7 space-y-3 border-b border-[#DFD6C5] pb-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#073D35]">
+                        Select Previous / Saved Address
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleUseNewAddress}
+                        className="inline-flex items-center gap-1 border border-[#073D35]/35 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#073D35] hover:bg-[#073D35] hover:text-[#F8F5EE]"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Add New Address</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {savedAddresses.map((addr) => {
+                        const isSelected = selectedAddressKey === addr.key;
+                        return (
+                          <button
+                            key={addr.key}
+                            type="button"
+                            onClick={() => applySavedAddress(addr)}
+                            className={`flex items-start gap-2.5 border p-3.5 text-left text-xs transition ${
+                              isSelected
+                                ? "border-[#073D35] bg-[#073D35]/8 ring-1 ring-[#073D35]"
+                                : "border-[#DFD6C5] bg-[#F8F5EE] hover:border-[#C5A15B]"
+                            }`}
+                          >
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#073D35]" />
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#9E7E3E]">
+                                {addr.label}
+                              </p>
+                              <p className="mt-0.5 truncate font-medium text-[#24231F]">
+                                {addr.fullName}
+                              </p>
+                              <p className="truncate text-[#81786B]">
+                                {addr.addressLine1}, {addr.street}
+                              </p>
+                              <p className="text-[#81786B]">
+                                {addr.city}, {addr.state} — {addr.pinCode}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="sm:col-span-2">
                     <label className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-[#81786B]">
