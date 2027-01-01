@@ -736,24 +736,6 @@ export const INITIAL_HERO_SLIDES: HeroSlide[] = [
     id: "hero-1",
     desktopSrc: "/images/hero-campaign.jpg",
     mobileSrc: "/images/hero-campaign.jpg",
-    alt: "Velora Aabarna luxury traditional Indian antique gold jewellery campaign",
-  },
-  {
-    id: "hero-2",
-    desktopSrc: "/images/collection-bridal.jpg",
-    mobileSrc: "/images/collection-bridal.jpg",
-    alt: "Velora Aabarna bridal antique gold choker, haram, and jhumka ensemble",
-  },
-  {
-    id: "hero-3",
-    desktopSrc: "/images/collection-temple.jpg",
-    mobileSrc: "/images/collection-temple.jpg",
-    alt: "Velora Aabarna matte antique gold temple jewellery showcase",
-  },
-  {
-    id: "hero-4",
-    desktopSrc: "/images/about-editorial.jpg",
-    mobileSrc: "/images/about-editorial.jpg",
-    alt: "Velora Aabarna heritage jewellery with peacock feather on emerald silk",
+    alt: "Velora Aabarna covering and imitation jewellery online in Coimbatore",
   },
 ];

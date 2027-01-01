@@ -253,7 +253,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!data) return;
       if (data.categories && data.categories.length > 0) setCategories(data.categories);
       if (data.collections && data.collections.length > 0) setCollections(data.collections);
-      if (data.heroSlides && data.heroSlides.length > 0) setHeroSlides(data.heroSlides);
+      if (Array.isArray(data.heroSlides)) setHeroSlides(data.heroSlides);
       if (data.products && data.products.length > 0) setProducts(data.products);
     });
   }, []);

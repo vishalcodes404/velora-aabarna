@@ -36,6 +36,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             src={product.images[0] || "/images/prod-necklace-1.jpg"}
             alt={`${product.name} — ${product.category} by Velora Aabarna`}
             loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
         </Link>
