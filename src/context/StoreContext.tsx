@@ -823,6 +823,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateOrderStatus = useCallback(
     (orderId: string, status: OrderStatus) => {
+      const existingOrder = orders.find((o) => o.id === orderId);
+      if (existingOrder && existingOrder.status === status) {
+        return;
+      }
+
       setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
       const supabase = getSupabaseClient();
       if (supabase) {
@@ -836,7 +841,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
           });
       }
-      if (status === "Shipped" || status === "Delivered") {
+
+      const shouldNotifyCustomer =
+        status === "Confirmed" ||
+        status === "Shipped" ||
+        status === "Delivered" ||
+        status === "Cancelled";
+
+      if (shouldNotifyCustomer) {
         void (async () => {
           try {
             const headers: Record<string, string> = {
@@ -875,7 +887,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       showToast(`Order ${orderId} updated to ${status}.`);
     },
-    [showToast]
+    [orders, showToast]
   );
 
   // Customer auth (Supabase Auth when configured, graceful local fallback)

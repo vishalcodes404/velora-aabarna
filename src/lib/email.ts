@@ -169,28 +169,111 @@ export async function sendNewOrderEmail(params: {
   return Promise.all(results);
 }
 
+export type NotifiableOrderStatus =
+  | "Confirmed"
+  | "Shipped"
+  | "Delivered"
+  | "Cancelled";
+
+export interface OrderEmailLineItem {
+  name: string;
+  variant?: string;
+  quantity: number;
+  price: number;
+}
+
 export async function sendOrderStatusEmail(params: {
   orderId: string;
   customerName: string;
   customerEmail: string;
-  status: "Shipped" | "Delivered";
+  status: NotifiableOrderStatus;
+  total?: number;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  items?: OrderEmailLineItem[];
 }): Promise<EmailResult> {
-  const headline =
-    params.status === "Shipped"
-      ? "Your Order Has Been Shipped"
-      : "Your Order Has Been Delivered";
+  const statusCopy: Record<
+    NotifiableOrderStatus,
+    { headline: string; subject: string; message: string; note: string }
+  > = {
+    Confirmed: {
+      headline: "Your Order Is Confirmed",
+      subject: `Order Confirmed — ${params.orderId} | Velora Aabarna`,
+      message: `We are delighted to let you know that your Velora Aabarna order <strong>${escapeHtml(params.orderId)}</strong> has been <strong>Confirmed</strong>.`,
+      note: "Our team is carefully preparing your jewellery. We will email you again as soon as your order is shipped.",
+    },
+    Shipped: {
+      headline: "Your Order Has Been Shipped",
+      subject: `Your Order Has Been Shipped — ${params.orderId} | Velora Aabarna`,
+      message: `Your Velora Aabarna order <strong>${escapeHtml(params.orderId)}</strong> is now marked as <strong>Shipped</strong> and is on its way to you.`,
+      note: "Delivery typically takes 3 to 7 working days across India.",
+    },
+    Delivered: {
+      headline: "Your Order Has Been Delivered",
+      subject: `Your Order Has Been Delivered — ${params.orderId} | Velora Aabarna`,
+      message: `Your Velora Aabarna order <strong>${escapeHtml(params.orderId)}</strong> has been marked as <strong>Delivered</strong>.`,
+      note: "Thank you for adorning yourself with Velora Aabarna. Please keep an unboxing video if you need assistance with a damaged or wrong item within 24 hours of delivery.",
+    },
+    Cancelled: {
+      headline: "Your Order Has Been Cancelled",
+      subject: `Order Cancelled — ${params.orderId} | Velora Aabarna`,
+      message: `Your Velora Aabarna order <strong>${escapeHtml(params.orderId)}</strong> has been marked as <strong>Cancelled</strong>.`,
+      note: "If a payment was already completed, eligible refunds are processed within 5 to 7 working days to the original payment account. Reach us on WhatsApp if you need any help.",
+    },
+  };
 
+  const copy = statusCopy[params.status];
   const safeOrderId = escapeHtml(params.orderId);
   const safeName = escapeHtml(params.customerName);
   const safeStatus = escapeHtml(params.status);
 
+  const summaryRows: string[] = [
+    `<strong>Order ID:</strong> ${safeOrderId}`,
+    `<strong>Status:</strong> ${safeStatus}`,
+  ];
+  if (typeof params.total === "number" && Number.isFinite(params.total)) {
+    const formattedTotal = `₹${Math.round(params.total).toLocaleString("en-IN")}`;
+    summaryRows.push(`<strong>Total:</strong> ${escapeHtml(formattedTotal)}`);
+  }
+  if (params.paymentMethod) {
+    summaryRows.push(`<strong>Payment Method:</strong> ${escapeHtml(params.paymentMethod)}`);
+  }
+  if (params.paymentStatus) {
+    summaryRows.push(`<strong>Payment Status:</strong> ${escapeHtml(params.paymentStatus)}`);
+  }
+
+  const itemsHtml =
+    params.items && params.items.length > 0
+      ? `<div style="margin:16px 0;border-top:1px solid #EEE7D8;border-bottom:1px solid #EEE7D8;padding:12px 0;">
+           <p style="margin:0 0 8px;color:#073D35;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;"><strong>Order Items</strong></p>
+           <ul style="margin:0;padding-left:18px;font-size:13px;color:#24231F;">
+             ${params.items
+               .map((item) => {
+                 const safeItemName = escapeHtml(item.name);
+                 const safeVariant = item.variant ? ` (${escapeHtml(item.variant)})` : "";
+                 const safeQty = escapeHtml(item.quantity);
+                 const linePrice = escapeHtml(
+                   `₹${Math.round(item.price * item.quantity).toLocaleString("en-IN")}`
+                 );
+                 return `<li style="margin:4px 0;">${safeItemName}${safeVariant} &times; ${safeQty} — ${linePrice}</li>`;
+               })
+               .join("")}
+           </ul>
+         </div>`
+      : "";
+
   return sendEmail({
     to: params.customerEmail,
-    subject: `${headline} — ${params.orderId} | Velora Aabarna`,
+    subject: copy.subject,
     html: wrapEmailLayout(
-      headline,
+      copy.headline,
       `<p>Dear ${safeName},</p>
-       <p>Your Velora Aabarna order <strong>${safeOrderId}</strong> is now marked as <strong>${safeStatus}</strong>.</p>
+       <p>${copy.message}</p>
+       <p style="background:#F8F5EE;border:1px solid #EEE7D8;padding:12px 14px;font-size:13px;margin:16px 0;">
+         ${summaryRows.join("<br/>")}
+       </p>
+       ${itemsHtml}
+       <p>${copy.note}</p>
        <p>If you have any questions, reach us anytime on WhatsApp at <strong>+91 88072 22385</strong>.</p>`
     ),
   });

@@ -1,6 +1,26 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { sendContactEnquiryEmail, sendOrderStatusEmail } from "@/lib/email";
+import {
+  sendContactEnquiryEmail,
+  sendOrderStatusEmail,
+  type NotifiableOrderStatus,
+} from "@/lib/email";
+
+const STATUS_EMAIL_FLAGS: Record<NotifiableOrderStatus, string> = {
+  Confirmed: "email_sent_confirmed",
+  Shipped: "email_sent_shipped",
+  Delivered: "email_sent_delivered",
+  Cancelled: "email_sent_cancelled",
+};
+
+function isNotifiableOrderStatus(value: unknown): value is NotifiableOrderStatus {
+  return (
+    value === "Confirmed" ||
+    value === "Shipped" ||
+    value === "Delivered" ||
+    value === "Cancelled"
+  );
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -131,9 +151,9 @@ export async function POST(req: Request) {
       const orderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
       const status = body.status;
 
-      if (!orderId || (status !== "Shipped" && status !== "Delivered")) {
+      if (!orderId || !isNotifiableOrderStatus(status)) {
         return NextResponse.json(
-          { ok: false, error: "Invalid orderId or status." },
+          { ok: false, error: "Invalid orderId or unsupported status for email notification." },
           { status: 400 }
         );
       }
@@ -151,18 +171,34 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, error: "Order not found." }, { status: 404 });
       }
 
-      const flagCol =
-        status === "Shipped" ? "email_sent_shipped" : "email_sent_delivered";
+      const flagCol = STATUS_EMAIL_FLAGS[status];
 
       if (order[flagCol] === true) {
         return NextResponse.json({ ok: true, duplicate: true }, { status: 200 });
       }
+
+      // Best-effort fetch of order line items for rich status email details
+      const { data: orderItems } = await admin
+        .from("order_items")
+        .select("name, variant, quantity, price")
+        .eq("order_id", order.id);
 
       const res = await sendOrderStatusEmail({
         orderId: String(order.id),
         customerName: String(order.customer_name || "Customer"),
         customerEmail: String(order.customer_email || ""),
         status,
+        total: typeof order.total === "number" ? order.total : Number(order.total || 0),
+        paymentMethod: order.payment_method ? String(order.payment_method) : undefined,
+        paymentStatus: order.payment_status ? String(order.payment_status) : undefined,
+        items: Array.isArray(orderItems)
+          ? orderItems.map((item) => ({
+              name: String(item.name || "Jewellery Item"),
+              variant: item.variant ? String(item.variant) : undefined,
+              quantity: Number(item.quantity || 1),
+              price: Number(item.price || 0),
+            }))
+          : undefined,
       });
 
       if (!res.ok) {
@@ -181,7 +217,7 @@ export async function POST(req: Request) {
       if (flagErr && isMissingColumnError(flagErr)) {
         return NextResponse.json({
           ok: true,
-          warning: `Email sent, but column '${flagCol}' is missing. Run supabase/production_upgrade.sql.`,
+          warning: `Email sent, but column '${flagCol}' is missing. Run supabase/order_status_emails.sql.`,
         });
       }
 
