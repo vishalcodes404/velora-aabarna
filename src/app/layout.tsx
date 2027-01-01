@@ -21,11 +21,23 @@ const inter = Inter({
 export const metadata: Metadata = {
   metadataBase: new URL("https://veloraaabarna.in"),
   title: {
-    default: "VELORA AABARNA — The Art of Timeless Adornment",
+    default: "Covering Jewellery Online in Coimbatore | Velora Aabarna",
     template: "%s | Velora Aabarna",
   },
   description:
-    "Shop traditional Indian imitation jewellery online at Velora Aabarna. Discover antique gold-tone necklace sets, jhumkas, bangles, bridal sets, temple jewellery, chains, and rings across India.",
+    "Discover beautiful covering jewellery online with Velora Aabarna, Coimbatore. Shop elegant bridal jewellery, temple jewellery, necklace sets, bangles and jhumkas.",
+  keywords: [
+    "covering jewellery in Coimbatore",
+    "covering jewellery online",
+    "imitation jewellery online India",
+    "bridal jewellery sets",
+    "temple jewellery",
+    "antique gold tone jewellery",
+    "jhumkas online",
+    "necklace sets",
+    "traditional South Indian jewellery",
+    "Velora Aabarna",
+  ],
   alternates: {
     canonical: "/",
   },
@@ -34,23 +46,23 @@ export const metadata: Metadata = {
     locale: "en_IN",
     url: "https://veloraaabarna.in",
     siteName: "Velora Aabarna",
-    title: "VELORA AABARNA — The Art of Timeless Adornment",
+    title: "Covering Jewellery Online in Coimbatore | Velora Aabarna",
     description:
-      "Traditional Indian imitation jewellery crafted for timeless elegance. Shop necklaces, jhumkas, bangles, temple and bridal sets online.",
+      "Discover beautiful covering jewellery online with Velora Aabarna, Coimbatore. Shop elegant bridal jewellery, temple jewellery, necklace sets, bangles and jhumkas.",
     images: [
       {
         url: "/images/hero-campaign.jpg",
         width: 1200,
         height: 630,
-        alt: "Velora Aabarna — Traditional Indian Imitation Jewellery",
+        alt: "Velora Aabarna — Covering and Imitation Jewellery Online in Coimbatore",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "VELORA AABARNA — The Art of Timeless Adornment",
+    title: "Covering Jewellery Online in Coimbatore | Velora Aabarna",
     description:
-      "Discover antique gold-tone imitation jewellery inspired by Indian heritage at Velora Aabarna.",
+      "Discover beautiful covering jewellery online with Velora Aabarna, Coimbatore. Shop bridal jewellery, temple jewellery, necklace sets, bangles and jhumkas.",
     images: ["/images/hero-campaign.jpg"],
   },
   icons: {

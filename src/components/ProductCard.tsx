@@ -19,20 +19,22 @@ export default function ProductCard({ product }: ProductCardProps) {
       ? Math.round(((product.previousPrice - product.price) / product.previousPrice) * 100)
       : null;
 
+  const productPath = `/products/${encodeURIComponent(product.slug || product.id)}`;
+
   const handleOpenProduct = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
-    navigateToProduct(product.id);
+    navigateToProduct(product.slug || product.id);
   };
 
   return (
     <article className="group flex flex-col bg-[#F8F5EE]">
       {/* Image Frame */}
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#EEE7D8]">
-        <Link href={`/products/${product.id}`} onClick={handleOpenProduct} className="block h-full w-full">
+        <Link href={productPath} onClick={handleOpenProduct} className="block h-full w-full">
           <img
             src={product.images[0] || "/images/prod-necklace-1.jpg"}
-            alt={product.name}
+            alt={`${product.name} — ${product.category} by Velora Aabarna`}
             loading="lazy"
             className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
@@ -97,7 +99,7 @@ export default function ProductCard({ product }: ProductCardProps) {
           {product.category}
         </p>
         <Link
-          href={`/products/${product.id}`}
+          href={productPath}
           onClick={handleOpenProduct}
           className="mt-1 font-serif text-lg font-medium leading-snug text-[#24231F] transition hover:text-[#073D35]"
         >

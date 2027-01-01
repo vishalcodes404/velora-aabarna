@@ -106,23 +106,41 @@ export async function generateMetadata({
   }
 
   const canonicalPath = `/products/${encodeURIComponent(product.slug || product.id)}`;
-  const description = (product.shortDescription || product.description).slice(0, 160);
+  const rawDesc =
+    product.shortDescription ||
+    product.description ||
+    `Shop ${product.name} (${product.category}) online at Velora Aabarna. Covering and imitation jewellery delivered across India from Coimbatore.`;
+  const description = rawDesc.slice(0, 160);
   const ogImage = toAbsoluteUrl(product.images[0] || "/images/hero-campaign.jpg");
+  const keywords = Array.from(
+    new Set([
+      product.name,
+      `${product.name} online`,
+      product.category,
+      `${product.category} online India`,
+      "covering jewellery online",
+      "imitation jewellery online India",
+      "traditional South Indian jewellery",
+      "Velora Aabarna",
+      "covering jewellery Coimbatore",
+    ])
+  );
 
   return {
-    title: product.name,
+    title: `${product.name} — ${product.category}`,
     description,
+    keywords,
     alternates: { canonical: canonicalPath },
     openGraph: {
       type: "website",
       url: `${SITE_URL}${canonicalPath}`,
-      title: `${product.name} | Velora Aabarna`,
+      title: `${product.name} — ${product.category} | Velora Aabarna`,
       description,
-      images: [{ url: ogImage, alt: product.name }],
+      images: [{ url: ogImage, alt: `${product.name} — ${product.category}` }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${product.name} | Velora Aabarna`,
+      title: `${product.name} — ${product.category} | Velora Aabarna`,
       description,
       images: [ogImage],
     },
@@ -145,6 +163,7 @@ export default async function ProductDetailPage({
     ? {
         "@context": "https://schema.org",
         "@type": "Product",
+        sku: product.id,
         name: product.name,
         image: product.images.map(toAbsoluteUrl),
         description: product.description || product.shortDescription,
@@ -158,10 +177,15 @@ export default async function ProductDetailPage({
           url: canonicalUrl,
           priceCurrency: "INR",
           price: product.price,
+          itemCondition: "https://schema.org/NewCondition",
           availability:
             product.stock > 0
               ? "https://schema.org/InStock"
               : "https://schema.org/OutOfStock",
+          seller: {
+            "@type": "Organization",
+            name: "Velora Aabarna",
+          },
         },
       }
     : null;

@@ -139,6 +139,23 @@ export default function HomePage() {
         )}
       </section>
 
+      {/* EDITORIAL H1 INTRO — Online-Only Covering Jewellery Brand */}
+      <section className="border-b border-[#DFD6C5]/70 bg-[#F8F5EE] px-4 py-12 text-center sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-3xl">
+          <p className="text-[11px] uppercase tracking-[0.28em] text-[#9E7E3E]">
+            Velora Aabarna &bull; Coimbatore &bull; Online Store
+          </p>
+          <h1 className="mt-2 font-serif text-3xl font-light text-[#073D35] sm:text-4xl lg:text-[2.6rem]">
+            Discover Beautiful Covering Jewellery Online
+          </h1>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-[#81786B]">
+            Explore curated imitation and covering jewellery online from Coimbatore, Tamil Nadu —
+            from bridal necklace sets and temple jewellery to pearl jhumkas, bangles, and everyday
+            chains delivered across India.
+          </p>
+        </div>
+      </section>
+
       {/* 2. NEW ARRIVALS */}
       <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
         <div className="mb-12 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
@@ -307,10 +324,11 @@ export default function HomePage() {
             </h2>
             <div className="my-6 h-[1px] w-20 bg-[#C5A15B]" />
             <p className="text-sm leading-relaxed text-[#EEE7D8]/85 sm:text-base">
-              Velora Aabarna celebrates the quiet grace of traditional Indian adornment through a
-              contemporary editorial lens. Inspired by ornamental peacock motifs, deep emerald
-              hues, and warm antique-gold finishes, our curated showcase honours timeless styling
-              made for modern wardrobes.
+              Velora Aabarna is an online-only imitation and covering jewellery brand based in
+              Coimbatore, Tamil Nadu, celebrating the quiet grace of traditional Indian adornment.
+              Inspired by ornamental peacock motifs, deep emerald hues, and warm antique-gold
+              finishes, our curated online store brings timeless South Indian styling straight to
+              your doorstep across India.
             </p>
             <p className="mt-4 text-sm leading-relaxed text-[#EEE7D8]/75">
               Whether styled for grand bridal celebrations or refined everyday moments, each look
