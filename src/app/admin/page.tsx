@@ -41,7 +41,6 @@ type AdminTab =
   | "trash";
 
 const ORDER_STATUSES: OrderStatus[] = [
-  "Pending",
   "Confirmed",
   "Processing",
   "Shipped",

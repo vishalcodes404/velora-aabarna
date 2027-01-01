@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { sendNewOrderEmail } from "@/lib/email";
+import { dispatchNewOrderEmailsAtomic } from "@/lib/orderEmails";
 
 export async function POST(req: Request) {
   try {
@@ -97,22 +97,8 @@ export async function POST(req: Request) {
             })
             .eq("id", order.id);
 
-          if (order.email_sent_new_order !== true) {
-            const emailResults = await sendNewOrderEmail({
-              orderId: order.id,
-              customerName: order.customer_name,
-              customerEmail: order.customer_email,
-              total: Number(order.total),
-              paymentMethod: order.payment_method,
-              paymentStatus: "paid",
-            });
-            if (emailResults.some((r) => r.ok)) {
-              await admin
-                .from("orders")
-                .update({ email_sent_new_order: true })
-                .eq("id", order.id);
-            }
-          }
+          // Independent atomic claims & delivery for customer and admin emails
+          await dispatchNewOrderEmailsAtomic(admin, order.id);
         }
       }
     } else if (eventType === "payment.failed") {

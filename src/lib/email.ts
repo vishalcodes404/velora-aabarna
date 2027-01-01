@@ -116,57 +116,106 @@ function wrapEmailLayout(title: string, bodyHtml: string): string {
   </div>`;
 }
 
-export async function sendNewOrderEmail(params: {
+function buildOrderItemsHtml(items?: OrderEmailLineItem[]): string {
+  if (!items || items.length === 0) return "";
+  return `<div style="margin:16px 0;border-top:1px solid #EEE7D8;border-bottom:1px solid #EEE7D8;padding:12px 0;">
+           <p style="margin:0 0 8px;color:#073D35;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;"><strong>Purchased Products</strong></p>
+           <ul style="margin:0;padding-left:18px;font-size:13px;color:#24231F;">
+             ${items
+               .map((item) => {
+                 const safeItemName = escapeHtml(item.name);
+                 const safeVariant = item.variant ? ` (${escapeHtml(item.variant)})` : "";
+                 const safeQty = escapeHtml(item.quantity);
+                 const linePrice = escapeHtml(
+                   `₹${Math.round(item.price * item.quantity).toLocaleString("en-IN")}`
+                 );
+                 return `<li style="margin:4px 0;">${safeItemName}${safeVariant} &times; ${safeQty} — ${linePrice}</li>`;
+               })
+               .join("")}
+           </ul>
+         </div>`;
+}
+
+export interface NewOrderEmailParams {
   orderId: string;
   customerName: string;
   customerEmail: string;
+  customerPhone?: string;
   total: number;
   paymentMethod: string;
   paymentStatus: string;
-}): Promise<EmailResult[]> {
-  const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
-  const formattedTotal = `₹${Math.round(params.total).toLocaleString("en-IN")}`;
+  items?: OrderEmailLineItem[];
+}
 
+export async function sendNewOrderCustomerEmail(
+  params: NewOrderEmailParams
+): Promise<EmailResult> {
+  const formattedTotal = `₹${Math.round(params.total).toLocaleString("en-IN")}`;
   const safeOrderId = escapeHtml(params.orderId);
   const safeName = escapeHtml(params.customerName);
-  const safeEmail = escapeHtml(params.customerEmail);
   const safeMethod = escapeHtml(params.paymentMethod);
   const safeStatus = escapeHtml(params.paymentStatus);
 
   const customerHtml = wrapEmailLayout(
     "Order Confirmation",
     `<p>Dear ${safeName},</p>
-     <p>Thank you for choosing Velora Aabarna. Your order <strong>${safeOrderId}</strong> has been received.</p>
-     <p><strong>Total:</strong> ${escapeHtml(formattedTotal)}<br/>
+     <p>Thank you for choosing Velora Aabarna. Your order <strong>${safeOrderId}</strong> has been received and confirmed.</p>
+     <p style="background:#F8F5EE;border:1px solid #EEE7D8;padding:12px 14px;font-size:13px;margin:16px 0;">
+        <strong>Order ID:</strong> ${safeOrderId}<br/>
+        <strong>Total Amount:</strong> ${escapeHtml(formattedTotal)}<br/>
         <strong>Payment Method:</strong> ${safeMethod}<br/>
-        <strong>Payment Status:</strong> ${safeStatus}</p>
+        <strong>Payment Status:</strong> ${safeStatus}
+     </p>
+     ${buildOrderItemsHtml(params.items)}
      <p>We will notify you again once your order has been shipped.</p>`
   );
 
-  const results: Promise<EmailResult>[] = [
-    sendEmail({
-      to: params.customerEmail,
-      subject: `Order Confirmed — ${params.orderId} | Velora Aabarna`,
-      html: customerHtml,
-    }),
-  ];
+  return sendEmail({
+    to: params.customerEmail,
+    subject: `Order Confirmed — ${params.orderId} | Velora Aabarna`,
+    html: customerHtml,
+  });
+}
 
-  if (adminEmail) {
-    results.push(
-      sendEmail({
-        to: adminEmail,
-        subject: `New Order ${params.orderId} (${formattedTotal})`,
-        html: wrapEmailLayout(
-          `New Order: ${params.orderId}`,
-          `<p><strong>Customer:</strong> ${safeName} (${safeEmail})</p>
-           <p><strong>Total:</strong> ${escapeHtml(formattedTotal)}</p>
-           <p><strong>Payment:</strong> ${safeMethod} (${safeStatus})</p>`
-        ),
-      })
-    );
-  }
+export async function sendNewOrderAdminEmail(
+  params: NewOrderEmailParams
+): Promise<EmailResult> {
+  const adminEmail =
+    process.env.ADMIN_NOTIFICATION_EMAIL?.trim() || "veloraaabarna@gmail.com";
+  const formattedTotal = `₹${Math.round(params.total).toLocaleString("en-IN")}`;
+  const safeOrderId = escapeHtml(params.orderId);
+  const safeName = escapeHtml(params.customerName);
+  const safeEmail = escapeHtml(params.customerEmail);
+  const safePhone = escapeHtml(params.customerPhone || "—");
+  const safeMethod = escapeHtml(params.paymentMethod);
+  const safeStatus = escapeHtml(params.paymentStatus);
 
-  return Promise.all(results);
+  return sendEmail({
+    to: adminEmail,
+    subject: "New Order Received - Velora Aabarna",
+    html: wrapEmailLayout(
+      `New Order Received: ${params.orderId}`,
+      `<p style="background:#F8F5EE;border:1px solid #EEE7D8;padding:12px 14px;font-size:13px;margin:16px 0;">
+         <strong>Order ID:</strong> ${safeOrderId}<br/>
+         <strong>Customer Name:</strong> ${safeName}<br/>
+         <strong>Email:</strong> ${safeEmail}<br/>
+         <strong>Phone:</strong> ${safePhone}<br/>
+         <strong>Total Amount:</strong> ${escapeHtml(formattedTotal)}<br/>
+         <strong>Payment Method:</strong> ${safeMethod}<br/>
+         <strong>Payment Status:</strong> ${safeStatus}
+       </p>
+       ${buildOrderItemsHtml(params.items)}`
+    ),
+  });
+}
+
+export async function sendNewOrderEmail(
+  params: NewOrderEmailParams
+): Promise<EmailResult[]> {
+  return Promise.all([
+    sendNewOrderCustomerEmail(params),
+    sendNewOrderAdminEmail(params),
+  ]);
 }
 
 export type NotifiableOrderStatus =

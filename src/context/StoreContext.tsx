@@ -131,8 +131,13 @@ interface StoreContextValue {
   placeDemoOrder: (
     customerInfo: OrderCustomerInfo,
     paymentMethod: PaymentMethod,
-    notes?: string
-  ) => { ok: boolean; order?: Order; error?: string };
+    notes?: string,
+    payment?: {
+      razorpayOrderId?: string;
+      razorpayPaymentId?: string;
+      paymentStatus?: "pending" | "paid";
+    }
+  ) => Promise<{ ok: boolean; order?: Order; persisted?: boolean; error?: string }>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
 
   // Customer auth
@@ -717,9 +722,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [addToCart, updateActiveWishlist, currentCustomerId]
   );
 
-  // Place demo order
+  // Place order (awaits Supabase insert when configured so order exists before email triggers)
   const placeDemoOrder = useCallback(
-    (customerInfo: OrderCustomerInfo, paymentMethod: PaymentMethod, notes?: string) => {
+    async (
+      customerInfo: OrderCustomerInfo,
+      paymentMethod: PaymentMethod,
+      notes?: string,
+      payment?: {
+        razorpayOrderId?: string;
+        razorpayPaymentId?: string;
+        paymentStatus?: "pending" | "paid";
+      }
+    ): Promise<{ ok: boolean; order?: Order; persisted?: boolean; error?: string }> => {
       if (cart.length === 0) {
         return { ok: false, error: "Your shopping bag is empty." };
       }
@@ -761,7 +775,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         notes,
       };
 
-      // Update demo inventory
+      let persisted = false;
+      const supabase = getSupabaseClient();
+      if (supabase && currentCustomerId && isUuid(currentCustomerId)) {
+        const insertPayload: Record<string, unknown> = {
+          id: order.id,
+          user_id: currentCustomerId,
+          customer_name: customerInfo.fullName,
+          customer_email: customerInfo.email,
+          customer_phone: customerInfo.phone,
+          address_line1: customerInfo.addressLine1,
+          street: customerInfo.street,
+          city: customerInfo.city,
+          state: customerInfo.state,
+          pin_code: customerInfo.pinCode,
+          subtotal,
+          delivery_charge: deliveryCharge,
+          total,
+          payment_method: paymentMethod,
+          payment_status: payment?.paymentStatus || "pending",
+          status: "Confirmed",
+          notes: notes || "",
+        };
+        if (payment?.razorpayOrderId) {
+          insertPayload.razorpay_order_id = payment.razorpayOrderId;
+        }
+        if (payment?.razorpayPaymentId) {
+          insertPayload.razorpay_payment_id = payment.razorpayPaymentId;
+        }
+
+        const { error: orderErr } = await supabase.from("orders").insert(insertPayload);
+        if (orderErr) {
+          showToast(`Unable to save order: ${orderErr.message}`, "error");
+          return { ok: false, error: `Unable to save order: ${orderErr.message}` };
+        }
+
+        const { error: itemsErr } = await supabase.from("order_items").insert(
+          orderItems.map((oi) => ({
+            order_id: order.id,
+            product_id: isUuid(oi.productId) ? oi.productId : null,
+            name: oi.name,
+            image_url: oi.image,
+            variant: oi.variant,
+            price: oi.price,
+            quantity: oi.quantity,
+          }))
+        );
+        if (itemsErr) {
+          showToast(`Order saved, but items failed to sync: ${itemsErr.message}`, "error");
+        }
+        await supabase.from("cart_items").delete().eq("user_id", currentCustomerId);
+        persisted = true;
+      }
+
+      // Update local inventory & order state only after DB insert succeeds
       setProducts((prev) =>
         prev.map((prod) => {
           const orderedQty = orderItems
@@ -775,48 +842,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setOrders((prev) => [order, ...prev]);
       updateActiveCart(() => []);
 
-      const supabase = getSupabaseClient();
-      if (supabase && currentCustomerId && isUuid(currentCustomerId)) {
-        void (async () => {
-          const { error: orderErr } = await supabase.from("orders").insert({
-            id: order.id,
-            user_id: currentCustomerId,
-            customer_name: customerInfo.fullName,
-            customer_email: customerInfo.email,
-            customer_phone: customerInfo.phone,
-            address_line1: customerInfo.addressLine1,
-            street: customerInfo.street,
-            city: customerInfo.city,
-            state: customerInfo.state,
-            pin_code: customerInfo.pinCode,
-            subtotal,
-            delivery_charge: deliveryCharge,
-            total,
-            payment_method: paymentMethod,
-            status: "Confirmed",
-            notes: notes || "",
-          });
-          if (!orderErr) {
-            await supabase.from("order_items").insert(
-              orderItems.map((oi) => ({
-                order_id: order.id,
-                product_id: isUuid(oi.productId) ? oi.productId : null,
-                name: oi.name,
-                image_url: oi.image,
-                variant: oi.variant,
-                price: oi.price,
-                quantity: oi.quantity,
-              }))
-            );
-            await supabase.from("cart_items").delete().eq("user_id", currentCustomerId);
-          } else {
-            showToast(`Order saved locally; DB sync error: ${orderErr.message}`, "error");
-          }
-        })();
-      }
-
       showToast(`Order ${order.id} confirmed!`);
-      return { ok: true, order };
+      return { ok: true, order, persisted };
     },
     [cart, products, currentCustomerId, showToast, updateActiveCart]
   );

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import {
@@ -5,6 +6,7 @@ import {
   sendOrderStatusEmail,
   type NotifiableOrderStatus,
 } from "@/lib/email";
+import { dispatchNewOrderEmailsAtomic } from "@/lib/orderEmails";
 
 const STATUS_EMAIL_FLAGS: Record<NotifiableOrderStatus, string> = {
   Confirmed: "email_sent_confirmed",
@@ -66,6 +68,13 @@ export async function POST(req: Request) {
           type?: "order_status";
           orderId?: unknown;
           status?: unknown;
+        }
+      | {
+          type?: "new_order_paid";
+          orderId?: unknown;
+          razorpay_order_id?: unknown;
+          razorpay_payment_id?: unknown;
+          razorpay_signature?: unknown;
         }
       | null;
 
@@ -173,7 +182,19 @@ export async function POST(req: Request) {
 
       const flagCol = STATUS_EMAIL_FLAGS[status];
 
-      if (order[flagCol] === true) {
+      // Atomic deduplication claim before sending (prevents concurrent duplicate emails)
+      const { data: claimedOrder, error: claimErr } = await admin
+        .from("orders")
+        .update({ [flagCol]: true })
+        .eq("id", order.id)
+        .eq(flagCol, false)
+        .select("*")
+        .maybeSingle();
+
+      if (claimErr && !isMissingColumnError(claimErr)) {
+        return NextResponse.json({ ok: false, error: claimErr.message }, { status: 500 });
+      }
+      if (!claimErr && !claimedOrder) {
         return NextResponse.json({ ok: true, duplicate: true }, { status: 200 });
       }
 
@@ -202,19 +223,17 @@ export async function POST(req: Request) {
       });
 
       if (!res.ok) {
+        // Release claim only when sending failed so admin can retry
+        if (!claimErr) {
+          await admin.from("orders").update({ [flagCol]: false }).eq("id", order.id);
+        }
         return NextResponse.json(
           { ok: false, error: res.error },
           { status: res.status || 502 }
         );
       }
 
-      // Safely update deduplication flag (handles missing column before migration)
-      const { error: flagErr } = await admin
-        .from("orders")
-        .update({ [flagCol]: true })
-        .eq("id", order.id);
-
-      if (flagErr && isMissingColumnError(flagErr)) {
+      if (claimErr && isMissingColumnError(claimErr)) {
         return NextResponse.json({
           ok: true,
           warning: `Email sent, but column '${flagCol}' is missing. Run supabase/order_status_emails.sql.`,
@@ -222,6 +241,153 @@ export async function POST(req: Request) {
       }
 
       return NextResponse.json({ ok: true }, { status: 200 });
+    }
+
+    // 3. VERIFIED-PAYMENT NEW ORDER EMAILS (strict DB binding, atomic claim, zero client fallback)
+    if (body.type === "new_order_paid") {
+      const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+      if (!keySecret) {
+        return NextResponse.json(
+          { ok: false, error: "RAZORPAY_KEY_SECRET is not configured." },
+          { status: 503 }
+        );
+      }
+
+      const admin = getSupabaseAdmin();
+      if (!admin) {
+        return NextResponse.json(
+          { ok: false, error: "SUPABASE_SERVICE_ROLE_KEY is not configured." },
+          { status: 503 }
+        );
+      }
+
+      const rzpOrderId =
+        typeof body.razorpay_order_id === "string" ? body.razorpay_order_id.trim() : "";
+      const rzpPaymentId =
+        typeof body.razorpay_payment_id === "string" ? body.razorpay_payment_id.trim() : "";
+      const rzpSignature =
+        typeof body.razorpay_signature === "string" ? body.razorpay_signature.trim() : "";
+      const orderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
+
+      if (
+        !rzpOrderId ||
+        !rzpPaymentId ||
+        !rzpSignature ||
+        !orderId ||
+        orderId.length > 64 ||
+        rzpOrderId.length > 100 ||
+        rzpPaymentId.length > 100 ||
+        rzpSignature.length > 200
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "Missing or invalid payment verification fields or orderId." },
+          { status: 400 }
+        );
+      }
+
+      const expected = crypto
+        .createHmac("sha256", keySecret)
+        .update(`${rzpOrderId}|${rzpPaymentId}`)
+        .digest("hex");
+
+      const expectedBuf = Buffer.from(expected, "utf8");
+      const actualBuf = Buffer.from(rzpSignature, "utf8");
+      const sigValid =
+        expectedBuf.length === actualBuf.length &&
+        crypto.timingSafeEqual(expectedBuf, actualBuf);
+
+      if (!sigValid) {
+        return NextResponse.json(
+          { ok: false, error: "Invalid payment signature." },
+          { status: 403 }
+        );
+      }
+
+      // Require the order to exist in Supabase
+      const { data: existingOrder, error: orderErr } = await admin
+        .from("orders")
+        .select("*")
+        .eq("id", orderId)
+        .maybeSingle();
+
+      if (orderErr) {
+        return NextResponse.json({ ok: false, error: orderErr.message }, { status: 500 });
+      }
+      if (!existingOrder) {
+        return NextResponse.json({ ok: false, error: "Order not found." }, { status: 404 });
+      }
+
+      // Verify strict payment-to-order binding (never trust mismatched or replayed IDs)
+      if (!existingOrder.razorpay_order_id || existingOrder.razorpay_order_id !== rzpOrderId) {
+        return NextResponse.json(
+          { ok: false, error: "Razorpay order ID does not match this order." },
+          { status: 403 }
+        );
+      }
+
+      if (
+        existingOrder.razorpay_payment_id &&
+        existingOrder.razorpay_payment_id !== rzpPaymentId
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "Order is already linked to a different payment ID." },
+          { status: 409 }
+        );
+      }
+
+      // Reject if this payment ID is already linked to a DIFFERENT order
+      const { data: otherOrder } = await admin
+        .from("orders")
+        .select("id")
+        .eq("razorpay_payment_id", rzpPaymentId)
+        .neq("id", orderId)
+        .maybeSingle();
+
+      if (otherOrder) {
+        return NextResponse.json(
+          { ok: false, error: "Payment ID is already linked to another order." },
+          { status: 409 }
+        );
+      }
+
+      // Independent atomic claims & delivery for customer and admin emails
+      const dispatch = await dispatchNewOrderEmailsAtomic(admin, orderId);
+
+      const customerDone = dispatch.customerSent || dispatch.customerDuplicate;
+      const adminDone = dispatch.adminSent || dispatch.adminDuplicate;
+
+      if (!customerDone && !adminDone) {
+        const errors = [dispatch.customerError, dispatch.adminError].filter(Boolean).join("; ");
+        return NextResponse.json(
+          { ok: false, error: errors || "Failed to send order emails." },
+          { status: 502 }
+        );
+      }
+
+      if (dispatch.customerDuplicate && dispatch.adminDuplicate) {
+        return NextResponse.json({ ok: true, duplicate: true }, { status: 200 });
+      }
+
+      const partial = !customerDone || !adminDone;
+      const warning = partial
+        ? [
+            !customerDone ? `Customer email failed: ${dispatch.customerError || "unknown"}` : null,
+            !adminDone ? `Admin email failed: ${dispatch.adminError || "unknown"}` : null,
+          ]
+            .filter(Boolean)
+            .join("; ")
+        : undefined;
+
+      return NextResponse.json(
+        {
+          ok: true,
+          partial,
+          customerSent: dispatch.customerSent,
+          adminSent: dispatch.adminSent,
+          ...(warning ? { warning } : {}),
+        },
+        { status: 200 }
+      );
     }
 
     return NextResponse.json({ ok: false, error: "Unsupported email type." }, { status: 400 });

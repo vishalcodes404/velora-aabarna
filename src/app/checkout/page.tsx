@@ -225,7 +225,7 @@ export default function CheckoutPage() {
     // Cash on Delivery skips online Razorpay payment
     if (paymentMethod === "Cash on Delivery (Demo)") {
       setSubmitting(true);
-      const result = placeDemoOrder(customerInfo, paymentMethod);
+      const result = await placeDemoOrder(customerInfo, paymentMethod);
       setSubmitting(false);
       if (!result.ok || !result.order) {
         setError(result.error || "Unable to place order.");
@@ -316,10 +316,15 @@ export default function CheckoutPage() {
               return;
             }
 
-            const result = placeDemoOrder(
+            const result = await placeDemoOrder(
               customerInfo,
               paymentMethod,
-              `Razorpay Payment ID: ${response.razorpay_payment_id}`
+              `Razorpay Payment ID: ${response.razorpay_payment_id}`,
+              {
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                paymentStatus: "paid",
+              }
             );
 
             setSubmitting(false);
@@ -328,6 +333,24 @@ export default function CheckoutPage() {
               return;
             }
             setConfirmedOrder(result.order);
+
+            // Only trigger server email endpoint after the order is persisted in Supabase.
+            // No client-supplied customer/order/item fields are sent — the server uses trusted DB data only.
+            if (result.persisted) {
+              void fetch("/api/emails/send", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  type: "new_order_paid",
+                  orderId: result.order.id,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                }),
+              }).catch(() => {
+                // Webhook fallback handles delivery if client request is interrupted
+              });
+            }
           } catch {
             setError("Network error while verifying payment.");
             setSubmitting(false);
