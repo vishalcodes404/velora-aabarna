@@ -22,6 +22,11 @@ export const metadata: Metadata = {
   title: "VELORA AABARNA — The Art of Timeless Adornment",
   description:
     "Luxury Indian jewellery boutique by Velora Aabarna. Discover heritage-inspired necklaces, jhumkas, bangles, and bridal collections.",
+  icons: {
+    icon: [{ url: "/images/velora-logo.jpg", type: "image/jpeg" }],
+    shortcut: "/images/velora-logo.jpg",
+    apple: "/images/velora-logo.jpg",
+  },
 };
 
 export default function RootLayout({
