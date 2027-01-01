@@ -837,11 +837,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           });
       }
       if (status === "Shipped" || status === "Delivered") {
-        void fetch("/api/emails/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "order_status", orderId, status }),
-        });
+        void (async () => {
+          try {
+            const headers: Record<string, string> = {
+              "Content-Type": "application/json",
+            };
+            if (supabase) {
+              const { data: sessionData } = await supabase.auth.getSession();
+              const token = sessionData.session?.access_token;
+              if (token) {
+                headers.Authorization = `Bearer ${token}`;
+              }
+            }
+            const res = await fetch("/api/emails/send", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ type: "order_status", orderId, status }),
+            });
+            const payload = (await res.json().catch(() => null)) as {
+              ok?: boolean;
+              error?: string;
+              warning?: string;
+              duplicate?: boolean;
+            } | null;
+            if (!res.ok || !payload?.ok) {
+              showToast(
+                `Status updated, but email failed: ${payload?.error || `HTTP ${res.status}`}`,
+                "error"
+              );
+            } else if (payload?.warning) {
+              showToast(payload.warning, "info");
+            }
+          } catch {
+            showToast("Status updated, but email notification could not be sent.", "error");
+          }
+        })();
       }
       showToast(`Order ${orderId} updated to ${status}.`);
     },
@@ -1692,17 +1722,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
-      void fetch("/api/emails/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "new_enquiry",
-          name: data.name,
-          email: data.email,
-          phone: data.phone,
-          message: data.message,
-        }),
-      });
+      void (async () => {
+        try {
+          const res = await fetch("/api/emails/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "new_enquiry",
+              name: data.name,
+              email: data.email,
+              phone: data.phone,
+              message: data.message,
+            }),
+          });
+          if (!res.ok) {
+            const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+            console.warn("Enquiry email notification failed:", payload?.error || res.status);
+          }
+        } catch (err) {
+          console.warn("Enquiry email request failed:", err);
+        }
+      })();
 
       showToast("Enquiry received. We will respond shortly.");
     },

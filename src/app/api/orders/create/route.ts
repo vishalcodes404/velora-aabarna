@@ -68,12 +68,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
 
-    // For COD orders, send initial confirmation email once
+    // Send initial confirmation email only once if not already sent
     if (
       body.paymentMethod?.toLowerCase().includes("cash on delivery") &&
       body.customer.email
     ) {
-      await sendNewOrderEmail({
+      const emailResults = await sendNewOrderEmail({
         orderId,
         customerName: body.customer.fullName || "Customer",
         customerEmail: body.customer.email,
@@ -81,10 +81,12 @@ export async function POST(req: Request) {
         paymentMethod: body.paymentMethod,
         paymentStatus: "pending",
       });
-      await admin
-        .from("orders")
-        .update({ email_sent_new_order: true })
-        .eq("id", orderId);
+      if (emailResults.some((r) => r.ok)) {
+        await admin
+          .from("orders")
+          .update({ email_sent_new_order: true })
+          .eq("id", orderId);
+      }
     }
 
     return NextResponse.json({ ok: true, order: data });

@@ -2,70 +2,193 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { sendContactEnquiryEmail, sendOrderStatusEmail } from "@/lib/email";
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Lightweight in-memory rate limit for public contact enquiries (per IP, 5 per 10 min)
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_MAX_REQUESTS = 5;
+const enquiryHits = new Map<string, number[]>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (enquiryHits.get(ip) || []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (recent.length >= RATE_MAX_REQUESTS) {
+    enquiryHits.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  enquiryHits.set(ip, recent);
+  return false;
+}
+
+function getClientIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0].trim();
+  return req.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function isMissingColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return error.code === "42703" || Boolean(error.message?.includes("does not exist"));
+}
+
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as
+    const body = (await req.json().catch(() => null)) as
       | {
-          type: "new_enquiry";
-          name: string;
-          email: string;
-          phone?: string;
-          message: string;
+          type?: "new_enquiry";
+          name?: unknown;
+          email?: unknown;
+          phone?: unknown;
+          message?: unknown;
         }
       | {
-          type: "order_status";
-          orderId: string;
-          status: "Shipped" | "Delivered";
-        };
+          type?: "order_status";
+          orderId?: unknown;
+          status?: unknown;
+        }
+      | null;
 
-    if (body.type === "new_enquiry") {
-      const res = await sendContactEnquiryEmail({
-        name: body.name,
-        email: body.email,
-        phone: body.phone,
-        message: body.message,
-      });
-      return NextResponse.json(res, { status: res.ok ? 200 : 200 });
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ ok: false, error: "Invalid JSON request body." }, { status: 400 });
     }
 
+    // 1. PUBLIC CONTACT ENQUIRY (validated + rate-limited)
+    if (body.type === "new_enquiry") {
+      const ip = getClientIp(req);
+      if (isRateLimited(ip)) {
+        return NextResponse.json(
+          { ok: false, error: "Too many enquiries sent. Please try again in a few minutes." },
+          { status: 429 }
+        );
+      }
+
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const email = typeof body.email === "string" ? body.email.trim() : "";
+      const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+      const message = typeof body.message === "string" ? body.message.trim() : "";
+
+      if (!name || name.length > 120) {
+        return NextResponse.json({ ok: false, error: "Please provide a valid name." }, { status: 400 });
+      }
+      if (!EMAIL_RE.test(email) || email.length > 180) {
+        return NextResponse.json({ ok: false, error: "Please provide a valid email address." }, { status: 400 });
+      }
+      if (phone.length > 30) {
+        return NextResponse.json({ ok: false, error: "Phone number is too long." }, { status: 400 });
+      }
+      if (!message || message.length > 4000) {
+        return NextResponse.json({ ok: false, error: "Please provide a valid enquiry message." }, { status: 400 });
+      }
+
+      const res = await sendContactEnquiryEmail({ name, email, phone, message });
+      return NextResponse.json(
+        { ok: res.ok, error: res.error },
+        { status: res.ok ? 200 : res.status || 502 }
+      );
+    }
+
+    // 2. ADMIN-ONLY ORDER STATUS EMAIL (strict Bearer JWT + profiles.role === 'admin')
     if (body.type === "order_status") {
       const admin = getSupabaseAdmin();
       if (!admin) {
-        return NextResponse.json({ ok: false, error: "SUPABASE_SERVICE_ROLE_KEY not configured." });
+        return NextResponse.json(
+          { ok: false, error: "SUPABASE_SERVICE_ROLE_KEY is not configured." },
+          { status: 503 }
+        );
       }
 
-      const { data: order } = await admin
-        .from("orders")
-        .select("*")
-        .eq("id", body.orderId)
+      const authHeader = req.headers.get("authorization") || "";
+      const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      if (!token) {
+        return NextResponse.json(
+          { ok: false, error: "Authentication required." },
+          { status: 401 }
+        );
+      }
+
+      const { data: userData, error: userErr } = await admin.auth.getUser(token);
+      if (userErr || !userData?.user) {
+        return NextResponse.json(
+          { ok: false, error: "Invalid or expired session token." },
+          { status: 401 }
+        );
+      }
+
+      const { data: profile, error: profErr } = await admin
+        .from("profiles")
+        .select("role")
+        .eq("id", userData.user.id)
         .maybeSingle();
 
+      if (profErr || profile?.role !== "admin") {
+        return NextResponse.json(
+          { ok: false, error: "Forbidden: administrator privileges required." },
+          { status: 403 }
+        );
+      }
+
+      const orderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
+      const status = body.status;
+
+      if (!orderId || (status !== "Shipped" && status !== "Delivered")) {
+        return NextResponse.json(
+          { ok: false, error: "Invalid orderId or status." },
+          { status: 400 }
+        );
+      }
+
+      const { data: order, error: orderErr } = await admin
+        .from("orders")
+        .select("*")
+        .eq("id", orderId)
+        .maybeSingle();
+
+      if (orderErr) {
+        return NextResponse.json({ ok: false, error: orderErr.message }, { status: 500 });
+      }
       if (!order) {
         return NextResponse.json({ ok: false, error: "Order not found." }, { status: 404 });
       }
 
       const flagCol =
-        body.status === "Shipped" ? "email_sent_shipped" : "email_sent_delivered";
+        status === "Shipped" ? "email_sent_shipped" : "email_sent_delivered";
 
-      if (order[flagCol]) {
-        return NextResponse.json({ ok: true, duplicate: true });
+      if (order[flagCol] === true) {
+        return NextResponse.json({ ok: true, duplicate: true }, { status: 200 });
       }
 
       const res = await sendOrderStatusEmail({
-        orderId: order.id,
-        customerName: order.customer_name,
-        customerEmail: order.customer_email,
-        status: body.status,
+        orderId: String(order.id),
+        customerName: String(order.customer_name || "Customer"),
+        customerEmail: String(order.customer_email || ""),
+        status,
       });
 
-      if (res.ok) {
-        await admin.from("orders").update({ [flagCol]: true }).eq("id", order.id);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error },
+          { status: res.status || 502 }
+        );
       }
 
-      return NextResponse.json(res);
+      // Safely update deduplication flag (handles missing column before migration)
+      const { error: flagErr } = await admin
+        .from("orders")
+        .update({ [flagCol]: true })
+        .eq("id", order.id);
+
+      if (flagErr && isMissingColumnError(flagErr)) {
+        return NextResponse.json({
+          ok: true,
+          warning: `Email sent, but column '${flagCol}' is missing. Run supabase/production_upgrade.sql.`,
+        });
+      }
+
+      return NextResponse.json({ ok: true }, { status: 200 });
     }
 
-    return NextResponse.json({ error: "Unsupported email type." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Unsupported email type." }, { status: 400 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Email route error.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });

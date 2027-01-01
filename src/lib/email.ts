@@ -3,22 +3,59 @@
  * NEVER import this file inside any "use client" component.
  */
 
+export interface EmailResult {
+  ok: boolean;
+  error?: string;
+  status?: number;
+}
+
 interface SendEmailParams {
   to: string | string[];
   subject: string;
   html: string;
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeHeader(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").trim();
+}
+
 export async function sendEmail({
   to,
   subject,
   html,
-}: SendEmailParams): Promise<{ ok: boolean; error?: string }> {
+}: SendEmailParams): Promise<EmailResult> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.EMAIL_FROM?.trim() || "Velora Aabarna <onboarding@resend.dev>";
 
   if (!apiKey) {
-    return { ok: false, error: "RESEND_API_KEY is not configured." };
+    return {
+      ok: false,
+      status: 503,
+      error: "RESEND_API_KEY is not configured.",
+    };
+  }
+
+  const recipients = (Array.isArray(to) ? to : [to])
+    .map((addr) => addr.trim())
+    .filter((addr) => EMAIL_RE.test(addr));
+
+  if (recipients.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: "No valid recipient email address provided.",
+    };
   }
 
   try {
@@ -30,21 +67,26 @@ export async function sendEmail({
       },
       body: JSON.stringify({
         from,
-        to: Array.isArray(to) ? to : [to],
-        subject,
+        to: recipients,
+        subject: sanitizeHeader(subject),
         html,
       }),
     });
 
     if (!res.ok) {
       const text = await res.text();
-      return { ok: false, error: `Resend error (${res.status}): ${text}` };
+      return {
+        ok: false,
+        status: 502,
+        error: `Resend API error (${res.status}): ${text}`,
+      };
     }
-    return { ok: true };
+    return { ok: true, status: 200 };
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "Failed to send email.",
+      status: 502,
+      error: err instanceof Error ? err.message : "Failed to reach Resend API.",
     };
   }
 }
@@ -63,7 +105,7 @@ function wrapEmailLayout(title: string, bodyHtml: string): string {
       </div>
       <div style="padding:28px;font-family:Arial,sans-serif;font-size:14px;line-height:1.6;">
         <h2 style="margin:0 0 14px;color:#073D35;font-family:Georgia,serif;font-weight:400;font-size:22px;">
-          ${title}
+          ${escapeHtml(title)}
         </h2>
         ${bodyHtml}
       </div>
@@ -81,21 +123,27 @@ export async function sendNewOrderEmail(params: {
   total: number;
   paymentMethod: string;
   paymentStatus: string;
-}) {
+}): Promise<EmailResult[]> {
   const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
   const formattedTotal = `₹${Math.round(params.total).toLocaleString("en-IN")}`;
 
+  const safeOrderId = escapeHtml(params.orderId);
+  const safeName = escapeHtml(params.customerName);
+  const safeEmail = escapeHtml(params.customerEmail);
+  const safeMethod = escapeHtml(params.paymentMethod);
+  const safeStatus = escapeHtml(params.paymentStatus);
+
   const customerHtml = wrapEmailLayout(
     "Order Confirmation",
-    `<p>Dear ${params.customerName},</p>
-     <p>Thank you for choosing Velora Aabarna. Your order <strong>${params.orderId}</strong> has been received.</p>
-     <p><strong>Total:</strong> ${formattedTotal}<br/>
-        <strong>Payment Method:</strong> ${params.paymentMethod}<br/>
-        <strong>Payment Status:</strong> ${params.paymentStatus}</p>
+    `<p>Dear ${safeName},</p>
+     <p>Thank you for choosing Velora Aabarna. Your order <strong>${safeOrderId}</strong> has been received.</p>
+     <p><strong>Total:</strong> ${escapeHtml(formattedTotal)}<br/>
+        <strong>Payment Method:</strong> ${safeMethod}<br/>
+        <strong>Payment Status:</strong> ${safeStatus}</p>
      <p>We will notify you again once your order has been shipped.</p>`
   );
 
-  const results = [
+  const results: Promise<EmailResult>[] = [
     sendEmail({
       to: params.customerEmail,
       subject: `Order Confirmed — ${params.orderId} | Velora Aabarna`,
@@ -110,9 +158,9 @@ export async function sendNewOrderEmail(params: {
         subject: `New Order ${params.orderId} (${formattedTotal})`,
         html: wrapEmailLayout(
           `New Order: ${params.orderId}`,
-          `<p><strong>Customer:</strong> ${params.customerName} (${params.customerEmail})</p>
-           <p><strong>Total:</strong> ${formattedTotal}</p>
-           <p><strong>Payment:</strong> ${params.paymentMethod} (${params.paymentStatus})</p>`
+          `<p><strong>Customer:</strong> ${safeName} (${safeEmail})</p>
+           <p><strong>Total:</strong> ${escapeHtml(formattedTotal)}</p>
+           <p><strong>Payment:</strong> ${safeMethod} (${safeStatus})</p>`
         ),
       })
     );
@@ -126,19 +174,23 @@ export async function sendOrderStatusEmail(params: {
   customerName: string;
   customerEmail: string;
   status: "Shipped" | "Delivered";
-}) {
+}): Promise<EmailResult> {
   const headline =
     params.status === "Shipped"
       ? "Your Order Has Been Shipped"
       : "Your Order Has Been Delivered";
+
+  const safeOrderId = escapeHtml(params.orderId);
+  const safeName = escapeHtml(params.customerName);
+  const safeStatus = escapeHtml(params.status);
 
   return sendEmail({
     to: params.customerEmail,
     subject: `${headline} — ${params.orderId} | Velora Aabarna`,
     html: wrapEmailLayout(
       headline,
-      `<p>Dear ${params.customerName},</p>
-       <p>Your Velora Aabarna order <strong>${params.orderId}</strong> is now marked as <strong>${params.status}</strong>.</p>
+      `<p>Dear ${safeName},</p>
+       <p>Your Velora Aabarna order <strong>${safeOrderId}</strong> is now marked as <strong>${safeStatus}</strong>.</p>
        <p>If you have any questions, reach us anytime on WhatsApp at <strong>+91 88072 22385</strong>.</p>`
     ),
   });
@@ -149,19 +201,30 @@ export async function sendContactEnquiryEmail(params: {
   email: string;
   phone?: string;
   message: string;
-}) {
+}): Promise<EmailResult> {
   const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
-  if (!adminEmail) return { ok: false, error: "ADMIN_NOTIFICATION_EMAIL not set." };
+  if (!adminEmail) {
+    return {
+      ok: false,
+      status: 503,
+      error: "ADMIN_NOTIFICATION_EMAIL is not configured.",
+    };
+  }
+
+  const safeName = escapeHtml(params.name);
+  const safeEmail = escapeHtml(params.email);
+  const safePhone = escapeHtml(params.phone || "—");
+  const safeMessage = escapeHtml(params.message).replace(/\r?\n/g, "<br/>");
 
   return sendEmail({
     to: adminEmail,
     subject: `New Enquiry from ${params.name} | Velora Aabarna`,
     html: wrapEmailLayout(
       "New Contact Enquiry",
-      `<p><strong>Name:</strong> ${params.name}</p>
-       <p><strong>Email:</strong> ${params.email}</p>
-       <p><strong>Phone:</strong> ${params.phone || "—"}</p>
-       <p><strong>Message:</strong><br/>${params.message.replace(/\n/g, "<br/>")}</p>`
+      `<p><strong>Name:</strong> ${safeName}</p>
+       <p><strong>Email:</strong> ${safeEmail}</p>
+       <p><strong>Phone:</strong> ${safePhone}</p>
+       <p><strong>Message:</strong><br/>${safeMessage}</p>`
     ),
   });
 }

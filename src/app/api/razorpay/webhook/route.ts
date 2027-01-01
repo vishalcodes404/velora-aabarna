@@ -97,8 +97,8 @@ export async function POST(req: Request) {
             })
             .eq("id", order.id);
 
-          if (!order.email_sent_new_order) {
-            await sendNewOrderEmail({
+          if (order.email_sent_new_order !== true) {
+            const emailResults = await sendNewOrderEmail({
               orderId: order.id,
               customerName: order.customer_name,
               customerEmail: order.customer_email,
@@ -106,10 +106,12 @@ export async function POST(req: Request) {
               paymentMethod: order.payment_method,
               paymentStatus: "paid",
             });
-            await admin
-              .from("orders")
-              .update({ email_sent_new_order: true })
-              .eq("id", order.id);
+            if (emailResults.some((r) => r.ok)) {
+              await admin
+                .from("orders")
+                .update({ email_sent_new_order: true })
+                .eq("id", order.id);
+            }
           }
         }
       }
