@@ -1,5 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "About Us",
+  description:
+    "Meet the founders of Velora Aabarna — Suganya Kaleeshwaran & Anitha Somasundaram. Traditional Indian imitation jewellery curated from Coimbatore.",
+  alternates: { canonical: "/about" },
+  openGraph: {
+    title: "About Us | Velora Aabarna",
+    description:
+      "Velora Aabarna is an online imitation jewellery brand founded by Suganya Kaleeshwaran & Anitha Somasundaram.",
+    url: "/about",
+    type: "website",
+  },
+};
 
 const FOUNDERS = [
   {

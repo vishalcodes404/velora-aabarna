@@ -19,9 +19,40 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "VELORA AABARNA — The Art of Timeless Adornment",
+  metadataBase: new URL("https://veloraaabarna.in"),
+  title: {
+    default: "VELORA AABARNA — The Art of Timeless Adornment",
+    template: "%s | Velora Aabarna",
+  },
   description:
-    "Luxury Indian jewellery boutique by Velora Aabarna. Discover heritage-inspired necklaces, jhumkas, bangles, and bridal collections.",
+    "Shop traditional Indian imitation jewellery online at Velora Aabarna. Discover antique gold-tone necklace sets, jhumkas, bangles, bridal sets, temple jewellery, chains, and rings across India.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    url: "https://veloraaabarna.in",
+    siteName: "Velora Aabarna",
+    title: "VELORA AABARNA — The Art of Timeless Adornment",
+    description:
+      "Traditional Indian imitation jewellery crafted for timeless elegance. Shop necklaces, jhumkas, bangles, temple and bridal sets online.",
+    images: [
+      {
+        url: "/images/hero-campaign.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Velora Aabarna — Traditional Indian Imitation Jewellery",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "VELORA AABARNA — The Art of Timeless Adornment",
+    description:
+      "Discover antique gold-tone imitation jewellery inspired by Indian heritage at Velora Aabarna.",
+    images: ["/images/hero-campaign.jpg"],
+  },
   icons: {
     icon: [{ url: "/images/velora-logo.jpg", type: "image/jpeg" }],
     shortcut: "/images/velora-logo.jpg",

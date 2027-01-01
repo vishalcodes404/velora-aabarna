@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
@@ -44,6 +45,27 @@ const POLICIES: Record<string, { title: string; subtitle: string; body: string[]
 
 export function generateStaticParams() {
   return Object.keys(POLICIES).map((slug) => ({ slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const policy = POLICIES[slug] || POLICIES["privacy-policy"];
+  const canonicalPath = `/policies/${POLICIES[slug] ? slug : "privacy-policy"}`;
+  return {
+    title: policy.title,
+    description: policy.body[0],
+    alternates: { canonical: canonicalPath },
+    openGraph: {
+      title: `${policy.title} | Velora Aabarna`,
+      description: policy.body[0],
+      url: canonicalPath,
+      type: "article",
+    },
+  };
 }
 
 export default async function PolicyPage({ params }: { params: Promise<{ slug: string }> }) {

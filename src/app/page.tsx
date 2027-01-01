@@ -6,6 +6,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { SAMPLE_TESTIMONIALS } from "@/data/mockData";
 import ProductCard from "@/components/ProductCard";
+import HomeStructuredData from "@/components/HomeStructuredData";
 
 export default function HomePage() {
   const { products, categories, collections, heroSlides } = useStore();
@@ -34,6 +35,7 @@ export default function HomePage() {
 
   return (
     <div className="bg-[#F8F5EE] text-[#24231F]">
+      <HomeStructuredData />
       {/* 1. HERO CAMPAIGN — FULL LANDSCAPE ON MOBILE, FULL-BLEED ON DESKTOP */}
       <section
         aria-label="Featured Jewellery Showcase"
@@ -48,15 +50,17 @@ export default function HomePage() {
               <img
                 src={slide.desktopSrc}
                 alt={slide.alt}
-                loading="eager"
-                decoding="sync"
+                loading={idx === 0 ? "eager" : "lazy"}
+                fetchPriority={idx === 0 ? "high" : "low"}
+                decoding={idx === 0 ? "sync" : "async"}
                 className="hidden h-full w-full object-cover object-center md:block"
               />
               <img
                 src={slide.mobileSrc || slide.desktopSrc}
                 alt={slide.alt}
-                loading="eager"
-                decoding="sync"
+                loading={idx === 0 ? "eager" : "lazy"}
+                fetchPriority={idx === 0 ? "high" : "low"}
+                decoding={idx === 0 ? "sync" : "async"}
                 className="block h-full w-full object-cover object-center md:hidden"
               />
             </div>

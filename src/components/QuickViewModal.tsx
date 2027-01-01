@@ -71,7 +71,11 @@ export default function QuickViewModal() {
                     activeImage === i ? "border-[#073D35]" : "border-transparent opacity-70"
                   }`}
                 >
-                  <img src={img} alt="" className="h-full w-full object-cover" />
+                  <img
+                    src={img}
+                    alt={`${quickViewProduct.name} view ${i + 1}`}
+                    className="h-full w-full object-cover"
+                  />
                 </button>
               ))}
             </div>
